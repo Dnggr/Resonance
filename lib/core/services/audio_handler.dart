@@ -1,25 +1,4 @@
-// lib/core/services/audio_handler.dart
-//
-// FIX LOG:
-//  [BUG-1] CRASH — Double track-complete handler removed.
-//  Previously BOTH audio_handler.dart (here) AND player_controller.dart
-//  listened to processingStateStream and called skipToNext()/_onTrackComplete()
-//  simultaneously on every natural track end. This caused a race: either two
-//  songs were skipped, or the same song played twice.
-//
-//  FIX: audio_handler.dart NO LONGER listens to processingStateStream.
-//  player_controller.dart is the single source of truth for track-complete
-//  logic (_onTrackComplete handles loop/shuffle/advance).
-//  skipToNext() / skipToPrevious() here just delegate to PlayerController
-//  so notification buttons still work.
-//
-//  [BUG-2] CRASH — _eqInitSub cancel-inside-callback removed from handler.
-//  The old handler had an `await _eqInitSub?.cancel()` call inside a
-//  stream.listen() callback, which can throw "Bad state: Stream already
-//  cancelled" on some Dart versions. That logic now lives exclusively in
-//  player_controller.dart with a safe guard pattern.
-
-import 'dart:io';
+import 'dart:async';
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/foundation.dart';
 import 'package:get/get.dart';
@@ -35,19 +14,12 @@ class ResonanceAudioHandler extends BaseAudioHandler
   }
 
   void _init() {
-    // Broadcast state on every playback event — keeps notification controls
-    // (play/pause/skip) in sync with the actual player state.
     player.playbackEventStream.listen(
       _broadcastState,
       onError: (Object e, StackTrace st) {
         debugPrint('AudioHandler playbackEventStream error: $e');
       },
     );
-
-    // ─── FIX BUG-1: NO processingStateStream listener here. ─────────────
-    // Track-complete auto-advance is handled ONLY in player_controller.dart
-    // (_onTrackComplete). Having it in both places caused double-advance /
-    // same-song-repeated races. Removed.
   }
 
   void _broadcastState(PlaybackEvent event) {
@@ -84,20 +56,18 @@ class ResonanceAudioHandler extends BaseAudioHandler
     ));
   }
 
-  // IMPORTANT: mediaItem.add(item) MUST be called BEFORE setFilePath().
-  // If you call setFilePath first, audio_service may broadcast a "loading"
-  // state before the mediaItem is set, leaving the notification blank.
   Future<void> playFile(String path, MediaItem item) async {
     mediaItem.add(item);
-    await player.setFilePath(path);
-    await player.play();
+    final duration = await player.setFilePath(path);
+    if (duration != null && mediaItem.value?.id == item.id) {
+      mediaItem.add(item.copyWith(duration: duration));
+    }
+    unawaited(player.play());
   }
 
-  // Call this after saving metadata changes so the lock screen updates
-  // without needing to restart playback.
   @override
-  Future<void> updateMediaItem(MediaItem item) async {
-    mediaItem.add(item);
+  Future<void> updateMediaItem(MediaItem mediaItem) async {
+    this.mediaItem.add(mediaItem);
     try {
       _broadcastState(PlaybackEvent(
         processingState: player.processingState,
@@ -133,7 +103,7 @@ class ResonanceAudioHandler extends BaseAudioHandler
   Future<void> pause() => player.pause();
 
   @override
-  Future<void> seek(Duration pos) => player.seek(pos);
+  Future<void> seek(Duration position) => player.seek(position);
 
   @override
   Future<void> stop() async {

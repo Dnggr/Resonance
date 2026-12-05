@@ -1,27 +1,18 @@
-// lib/features/downloader/services/downloader_service.dart
-//
-// FIXES THIS SESSION:
-//  [FIX-TITLE-CLEAN] _cleanYouTubeTitle() strips "(Official Audio)", "(Official
-//    Video)", "(Lyric Video)", "(Official Music Video)", feat. parenthetical
-//    noise, trailing dashes, and extra spaces from YouTube titles before writing
-//    to SongMetadata. e.g. "Joji - LOVE YOU LESS (Official Audio)" becomes
-//    "LOVE YOU LESS" with artist "Joji".
-//  [FIX-ARTIST-SPLIT] If the YouTube title contains " - ", the left part is
-//    used as the artist and the right as the title (overrides channel name which
-//    is always the uploader, not the actual artist).
-
 import 'dart:io';
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:hive/hive.dart';
 import 'package:path_provider/path_provider.dart';
-import 'package:permission_handler/permission_handler.dart';
 import 'package:youtube_explode_dart/youtube_explode_dart.dart';
 import '../../../core/models/download_record.dart';
 import '../../../core/models/song_metadata.dart';
 import '../../../core/utils/media_scanner.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/services/metadata_service.dart';
 import '../../../core/services/notification_service.dart';
+import '../../../lyrics/lyrics_store.dart';
+import '../../player/controllers/player_controller.dart';
 
 enum DownloadFormat { mp3, m4a, flac }
 
@@ -163,32 +154,28 @@ class DownloaderService extends GetxController {
       format: format,
     );
     activeDownloads.add(task);
+    await NotificationService.requestPermission();
     _processDownload(task);
   }
 
+  int _notifId(DownloadTask task) =>
+      (task.videoId + task.formatLabel).hashCode.abs() % 100000;
+
   Future<void> _processDownload(DownloadTask task) async {
     task.clearPauseRequest();
-    String? filePath;
+    final notifId = _notifId(task);
+    File? file;
+    IOSink? sink;
     YoutubeExplode? yt;
 
     try {
       task.status.value = DownloadStatus.connecting;
-      task.statusLabel.value = 'Requesting permission...';
-
-      final ok = await _requestPermission();
-      if (!ok) {
-        _fail(task, 'Storage permission denied');
-        return;
-      }
-
-      final notifId = (task.videoId + task.formatLabel).hashCode.abs() % 100000;
-      final saveDir = await _getMusicDir();
-      final safeName = _sanitize(task.title);
-      final ext = _extFor(task.format);
-      filePath = '${saveDir.path}/$safeName.$ext';
-      task.filePath = filePath;
-
       task.statusLabel.value = 'Fetching stream info...';
+
+      final saveDir = await _getMusicDir();
+      final filePath =
+          '${saveDir.path}/${_sanitize(task.title)}.${_extFor(task.format)}';
+      task.filePath = filePath;
 
       StreamManifest? manifest;
       for (final client in _manifestClients) {
@@ -198,14 +185,10 @@ class DownloaderService extends GetxController {
           yt = _freshYt();
           manifest = await yt.videos.streams
               .getManifest(task.videoId, ytClients: [client]);
-          if (manifest.audioOnly.isNotEmpty) {
-            debugPrint('Got manifest with client: $client');
-            break;
-          }
+          if (manifest.audioOnly.isNotEmpty) break;
         } catch (e) {
           debugPrint('Client $client failed: $e');
           manifest = null;
-          continue;
         }
       }
 
@@ -213,92 +196,83 @@ class DownloaderService extends GetxController {
         _fail(task, 'No audio stream found. Try again later.');
         return;
       }
+      if (task.cancelled) return;
 
-      final streamInfo = manifest.audioOnly.withHighestBitrate();
+      final audio = manifest.audioOnly;
+      final mp4 = audio.where((s) => s.container == StreamContainer.mp4);
+      final streamInfo = task.format == DownloadFormat.m4a && mp4.isNotEmpty
+          ? mp4.withHighestBitrate()
+          : audio.withHighestBitrate();
       final totalBytes = streamInfo.size.totalBytes;
-      final kbps = (streamInfo.bitrate.bitsPerSecond / 1000).round();
-      task.statusLabel.value = 'Stream ready · ${kbps}kbps';
-
-      final file = File(filePath);
-      int existingBytes = 0;
-      if (await file.exists()) {
-        existingBytes = await file.length();
-        if (totalBytes > 0 && existingBytes >= totalBytes) {
-          await _completeTask(task, filePath, notifId);
-          return;
-        }
-      }
 
       task.status.value = DownloadStatus.downloading;
       task.statusLabel.value = 'Downloading...';
 
-      final stream = yt!.videos.streams.get(streamInfo);
-      final sink = file.openWrite(
-          mode: existingBytes > 0 ? FileMode.append : FileMode.write);
+      file = File(filePath);
+      sink = file.openWrite();
 
-      int downloaded = existingBytes;
-      int lastBytes = existingBytes;
+      int downloaded = 0;
+      int lastBytes = 0;
       DateTime lastTime = DateTime.now();
 
-      try {
-        await for (final chunk in stream) {
-          if (task.cancelled) {
-            await sink.flush();
-            await sink.close();
-            return;
+      await for (final chunk in yt!.videos.streams.get(streamInfo)) {
+        if (task.pauseRequested && !task.cancelled) {
+          task.status.value = DownloadStatus.paused;
+          task.statusLabel.value =
+              'Paused · ${(task.progress.value * 100).toStringAsFixed(0)}% done';
+          task.speed.value = '';
+          NotificationService.cancel(notifId);
+          while (task.pauseRequested && !task.cancelled) {
+            await Future<void>.delayed(const Duration(milliseconds: 200));
           }
-          if (task.pauseRequested) {
-            await sink.flush();
-            await sink.close();
-            task.status.value = DownloadStatus.paused;
-            task.statusLabel.value =
-                'Paused · ${(task.progress.value * 100).toStringAsFixed(0)}% done';
-            task.speed.value = '';
-            return;
-          }
-
-          sink.add(chunk);
-          downloaded += chunk.length;
-          if (totalBytes > 0) task.progress.value = downloaded / totalBytes;
-
-          final now = DateTime.now();
-          final ms = now.difference(lastTime).inMilliseconds;
-          if (ms >= 500) {
-            final bps = ((downloaded - lastBytes) / ms * 1000).round();
-            task.speed.value = _fmtSpeed(bps);
-            task.statusLabel.value =
-                '${task.speed.value} · ${_fmtBytes(downloaded)}/${_fmtBytes(totalBytes)}';
-            lastBytes = downloaded;
-            lastTime = now;
-
-            final pct =
-                totalBytes > 0 ? ((downloaded / totalBytes) * 100).round() : -1;
-            NotificationService.showDownloadProgress(
-              id: notifId,
-              title: task.title,
-              author: task.author,
-              percent: pct,
-            );
-          }
+          lastBytes = downloaded;
+          lastTime = DateTime.now();
         }
-        await sink.flush();
-        await sink.close();
-      } catch (e) {
-        try {
-          await sink.flush();
-          await sink.close();
-        } catch (_) {}
-        rethrow;
+        if (task.cancelled) break;
+
+        sink.add(chunk);
+        downloaded += chunk.length;
+
+        final now = DateTime.now();
+        final ms = now.difference(lastTime).inMilliseconds;
+        if (ms >= 500) {
+          if (totalBytes > 0) {
+            task.progress.value = (downloaded / totalBytes).clamp(0.0, 1.0);
+          }
+          final bps = ((downloaded - lastBytes) / ms * 1000).round();
+          task.speed.value = _fmtSpeed(bps);
+          task.statusLabel.value =
+              '${task.speed.value} · ${_fmtBytes(downloaded)}/${_fmtBytes(totalBytes)}';
+          lastBytes = downloaded;
+          lastTime = now;
+
+          NotificationService.showDownloadProgress(
+            id: notifId,
+            title: task.title,
+            author: task.author,
+            percent: totalBytes > 0 ? (task.progress.value * 100).round() : -1,
+          );
+        }
+      }
+
+      await sink.flush();
+      await sink.close();
+      sink = null;
+
+      if (task.cancelled) {
+        await _deleteQuietly(file);
+        NotificationService.cancel(notifId);
+        return;
       }
 
       await _completeTask(task, filePath, notifId);
     } catch (e) {
-      if (filePath != null) {
-        try {
-          final f = File(filePath);
-          if (await f.exists()) await f.delete();
-        } catch (_) {}
-      }
+      try {
+        await sink?.close();
+      } catch (_) {}
+      if (file != null) await _deleteQuietly(file);
+      NotificationService.cancel(notifId);
+      if (task.cancelled) return;
       final msg = e.toString();
       debugPrint('Download error: $msg');
       _fail(task, msg.length > 100 ? '${msg.substring(0, 100)}...' : msg);
@@ -307,9 +281,26 @@ class DownloaderService extends GetxController {
     }
   }
 
+  Future<void> _deleteQuietly(File file) async {
+    try {
+      if (await file.exists()) await file.delete();
+    } catch (_) {}
+  }
+
+  String _thumbPathFor(String filePath) => filePath.replaceAll(
+      RegExp(r'\.(mp3|flac|m4a)$', caseSensitive: false), '_thumb.jpg');
+
+  void _refreshLibrary() {
+    if (Get.isRegistered<PlayerController>()) {
+      Get.find<PlayerController>().refreshLibrary();
+    }
+  }
+
   Future<void> _completeTask(
       DownloadTask task, String filePath, int notifId) async {
     await MediaScanner.scanFile(filePath);
+    await _writeDownloadMetadata(task, filePath);
+
     task.filePath = filePath;
     task.progress.value = 1.0;
     task.status.value = DownloadStatus.done;
@@ -326,42 +317,33 @@ class DownloaderService extends GetxController {
       downloadedAt: DateTime.now(),
     );
 
+    await _historyBox.put(task.videoId + task.formatLabel, record);
+    downloadHistory.removeWhere(
+        (r) => r.videoId == record.videoId && r.format == record.format);
+    downloadHistory.insert(0, record);
+    activeDownloads.remove(task);
+    _refreshLibrary();
+
     await NotificationService.showDownloadDone(
       id: notifId,
       title: task.title,
       format: task.formatLabel,
     );
-
-    await _historyBox.put(task.videoId + task.formatLabel, record);
-    downloadHistory.insert(0, record);
-    activeDownloads.remove(task);
-
-    await _writeDownloadMetadata(task, filePath);
   }
 
-  // ─── FIX-TITLE-CLEAN + FIX-ARTIST-SPLIT ─────────────────────────────────────
-  // Parses messy YouTube titles into clean title + artist before saving metadata.
-  //
-  // Examples:
-  //   "Joji - LOVE YOU LESS (Official Audio)"  → title:"LOVE YOU LESS"  artist:"Joji"
-  //   "Hev Abi - Para Sa Streets (Lyric Video)" → title:"Para Sa Streets" artist:"Hev Abi"
-  //   "JUNE GLOOM (Official Video)"             → title:"JUNE GLOOM"     artist:(channel name)
-  //   "Her's - Harvey (Official Audio)"         → title:"Harvey"         artist:"Her's"
   ({String title, String artist}) _cleanYouTubeTitle(
       String rawTitle, String channelName) {
     String title = rawTitle.trim();
     String artist = channelName.trim();
 
-    // ── Step 1: Strip common YouTube suffix noise ─────────────────────────────
-    // Order matters: longer patterns first
     final noiseSuffixes = [
       r'\s*[\(\[](Official Music Video|Official Video|Official Audio|Official Lyric Video|Official Lyrics|Lyric Video|Lyrics Video|Lyrics|Audio|Music Video|HD|HQ|4K|MV|Performance Video|Visualizer|Animated Video|Fan Made|Fan Video|Official Visualizer)[\)\]]',
-      r'\s*[\(\[]ft\.?.*?[\)\]]', // (ft. someone)
-      r'\s*[\(\[]feat\.?.*?[\)\]]', // (feat. someone)
-      r'\s*[\(\[]with.*?[\)\]]', // (with someone)
-      r'\s*[\(\[]prod\.?.*?[\)\]]', // (prod. by)
-      r'\s*[\(\[]\d{4}[\)\]]', // (2024)
-      r'\s*\|\s*.*$', // | anything after pipe
+      r'\s*[\(\[]ft\.?.*?[\)\]]',
+      r'\s*[\(\[]feat\.?.*?[\)\]]',
+      r'\s*[\(\[]with\s.*?[\)\]]',
+      r'\s*[\(\[]prod\.?.*?[\)\]]',
+      r'\s*[\(\[]\d{4}[\)\]]',
+      r'\s*\|\s*.*$',
     ];
 
     for (final pattern in noiseSuffixes) {
@@ -369,30 +351,23 @@ class DownloaderService extends GetxController {
     }
     title = title.trim();
 
-    // ── Step 2: Split "Artist - Title" if separator present ──────────────────
-    // Only split on the FIRST " - " to avoid splitting within titles like
-    // "One-T + Cool-T - The Magic Key"
     final sepIdx = title.indexOf(' - ');
     if (sepIdx > 0 && sepIdx < title.length - 3) {
       artist = title.substring(0, sepIdx).trim();
       title = title.substring(sepIdx + 3).trim();
 
-      // After splitting, strip noise from the title part again in case it was
-      // before the separator: "Artist - Title (Official Audio)"
       for (final pattern in noiseSuffixes) {
         title = title.replaceAll(RegExp(pattern, caseSensitive: false), '');
       }
       title = title.trim();
     }
 
-    // ── Step 3: Clean up channel name suffixes (e.g. "Joji - Topic") ─────────
     artist = artist
         .replaceAll(RegExp(r'\s*-\s*Topic$', caseSensitive: false), '')
         .replaceAll(RegExp(r'\s*VEVO$', caseSensitive: false), '')
         .replaceAll(RegExp(r'\s*Official$', caseSensitive: false), '')
         .trim();
 
-    // Fallback: if title ended up empty, use original raw title
     if (title.isEmpty) title = rawTitle.trim();
 
     return (title: title, artist: artist);
@@ -403,41 +378,40 @@ class DownloaderService extends GetxController {
     try {
       String? artPath;
 
-      // Download thumbnail as a local JPEG next to the audio file
       if (task.thumbnail.isNotEmpty) {
+        final httpClient = HttpClient();
         try {
-          final httpClient = HttpClient();
-          final req = await httpClient.getUrl(Uri.parse(task.thumbnail));
-          final response = await req.close();
+          final response =
+              await (await httpClient.getUrl(Uri.parse(task.thumbnail)))
+                  .close();
           if (response.statusCode == 200) {
-            final thumbPath =
-                filePath.replaceAll(RegExp(r'\.(mp3|flac|m4a)$'), '_thumb.jpg');
-            final bytes = <int>[];
+            final thumbPath = _thumbPathFor(filePath);
+            final bytes = BytesBuilder(copy: false);
             await for (final chunk in response) {
-              bytes.addAll(chunk);
+              bytes.add(chunk);
             }
-            await File(thumbPath).writeAsBytes(bytes);
+            final thumbFile = File(thumbPath);
+            await FileImage(thumbFile).evict();
+            await thumbFile.writeAsBytes(bytes.takeBytes());
             artPath = thumbPath;
           }
-        } catch (_) {}
+        } catch (_) {
+        } finally {
+          httpClient.close(force: true);
+        }
       }
 
-      // FIX-TITLE-CLEAN: parse messy YouTube title into clean title + artist
       final cleaned = _cleanYouTubeTitle(task.title, task.author);
 
-      final box = Hive.box<SongMetadata>('song_metadata');
-      final existing = box.get(filePath);
-
-      if (existing == null) {
-        final meta = SongMetadata(
+      final metadata = Get.find<MetadataService>();
+      if (metadata.get(filePath) == null) {
+        await metadata.save(SongMetadata(
           filePath: filePath,
           customTitle: cleaned.title.isNotEmpty ? cleaned.title : null,
           customArtist: cleaned.artist.isNotEmpty ? cleaned.artist : null,
           customAlbum: 'YouTube Download',
           artImagePath: artPath,
-        );
-        await box.put(filePath, meta);
-        debugPrint('Auto-metadata: "${cleaned.title}" by "${cleaned.artist}"');
+        ));
       }
     } catch (e) {
       debugPrint('Auto-metadata write failed (non-fatal): $e');
@@ -445,15 +419,18 @@ class DownloaderService extends GetxController {
   }
 
   void pauseTask(DownloadTask task) {
-    if (task.status.value == DownloadStatus.downloading) task.requestPause();
+    final status = task.status.value;
+    if (status == DownloadStatus.downloading ||
+        status == DownloadStatus.connecting) {
+      task.requestPause();
+    }
   }
 
   void resumeTask(DownloadTask task) {
     if (task.status.value == DownloadStatus.paused) {
-      task.clearPauseRequest();
-      task.status.value = DownloadStatus.connecting;
+      task.status.value = DownloadStatus.downloading;
       task.statusLabel.value = 'Resuming...';
-      _processDownload(task);
+      task.clearPauseRequest();
     }
   }
 
@@ -472,25 +449,19 @@ class DownloaderService extends GetxController {
   }
 
   void cancelTask(DownloadTask task) {
-    final notifId = (task.videoId + task.formatLabel).hashCode.abs() % 100000;
     task.cancel();
-    if (task.filePath != null) {
-      try {
-        final f = File(task.filePath!);
-        if (f.existsSync()) f.deleteSync();
-      } catch (_) {}
-    }
     activeDownloads.remove(task);
-    NotificationService.cancel(notifId);
+    NotificationService.cancel(_notifId(task));
   }
 
   Future<void> deleteHistoryRecord(DownloadRecord record) async {
-    try {
-      final f = File(record.filePath);
-      if (await f.exists()) await f.delete();
-    } catch (_) {}
+    await _deleteQuietly(File(record.filePath));
+    await _deleteQuietly(File(_thumbPathFor(record.filePath)));
+    await deleteLocalLyrics(record.filePath);
+    await Get.find<MetadataService>().delete(record.filePath);
     await _historyBox.delete(record.videoId + record.format);
     downloadHistory.remove(record);
+    _refreshLibrary();
   }
 
   void clearHistory() {
@@ -515,8 +486,9 @@ class DownloaderService extends GetxController {
       .substring(0, n.length.clamp(0, 80));
 
   String _fmtSpeed(int bps) {
-    if (bps > 1024 * 1024)
+    if (bps > 1024 * 1024) {
       return '${(bps / 1024 / 1024).toStringAsFixed(1)} MB/s';
+    }
     if (bps > 1024) return '${(bps / 1024).toStringAsFixed(0)} KB/s';
     return '$bps B/s';
   }
@@ -524,14 +496,6 @@ class DownloaderService extends GetxController {
   String _fmtBytes(int b) {
     if (b > 1024 * 1024) return '${(b / 1024 / 1024).toStringAsFixed(1)}MB';
     return '${(b / 1024).toStringAsFixed(0)}KB';
-  }
-
-  Future<bool> _requestPermission() async {
-    if (!Platform.isAndroid) return true;
-    if (await Permission.audio.isGranted) return true;
-    final r = await Permission.audio.request();
-    if (r.isGranted) return true;
-    return (await Permission.storage.request()).isGranted;
   }
 
   Future<Directory> _getMusicDir() async {

@@ -1,33 +1,6 @@
-// lib/features/player/screens/now_playing_screen.dart
-//
-// FIXES THIS SESSION:
-//  [FIX-QUEUE-OVERFLOW]  Header row text overflow — "RIGHT OVERFLOWED BY X px"
-//    was caused by the source label being too long for a plain Text widget inside
-//    a Row. Fixed with Flexible + overflow: TextOverflow.ellipsis.
-//
-//  [FIX-QUEUE-SHUFFLE-ORDER]  In shuffle mode the queue list still showed
-//    alphabetical order. The queue list is now reordered to match _shuffleOrder
-//    when shuffle is on: the currently playing song is at the top, followed by
-//    the upcoming songs in shuffle sequence, then already-played songs greyed out.
-//    The controller exposes shuffleOrder and shufflePos as getters for this.
-//
-//  [FIX-QUEUE-SCROLL-RETRIGGER]  _lastScrolledTo comparison prevented re-scroll
-//    when switching tabs. Now scrolls every time the Queue tab becomes visible.
-//
-//  [FIX-LYRICS-SONG-CHANGE]  When the song advances automatically, _LyricsPage
-//    received a new `song` prop but Flutter reused the old State object, leaving
-//    the stale ScrollController position and old lyrics data. Fixed by:
-//    1. Giving _LyricsPage a ValueKey(song.path) — forces full widget recreation
-//       when the song changes, so the scroll position resets to 0.
-//    2. The _LyricsPageState._load() guard still prevents redundant network
-//       fetches for the same path within one widget lifetime.
-
-import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart' show rootBundle;
 import 'package:get/get.dart';
-import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
 import '../../../core/theme/app_theme.dart';
@@ -36,156 +9,8 @@ import '../../../core/services/metadata_service.dart';
 import '../controllers/player_controller.dart';
 import '../../playlist/controllers/playlist_controller.dart';
 import '../../equalizer/screens/equalizer_screen.dart';
+import '../../../lyrics/lyrics_store.dart';
 import '../../../lyrics/screens/lyrics_sync_screen.dart';
-
-// ─── LRC Parser ──────────────────────────────────────────────────────────────
-
-class LrcLine {
-  final Duration time;
-  final String text;
-  const LrcLine({required this.time, required this.text});
-}
-
-List<LrcLine> parseLrc(String content) {
-  final lines = <LrcLine>[];
-  final lineRegex = RegExp(r'\[(\d{2}):(\d{2})\.(\d{2,3})\](.*)');
-  for (final rawLine in content.split('\n')) {
-    final match = lineRegex.firstMatch(rawLine.trim());
-    if (match == null) continue;
-    final minutes = int.parse(match.group(1)!);
-    final seconds = int.parse(match.group(2)!);
-    final centis = int.parse(match.group(3)!.padRight(3, '0').substring(0, 3));
-    final text = match.group(4)?.trim() ?? '';
-    lines.add(LrcLine(
-      time: Duration(minutes: minutes, seconds: seconds, milliseconds: centis),
-      text: text,
-    ));
-  }
-  lines.sort((a, b) => a.time.compareTo(b.time));
-  return lines;
-}
-
-String? _lrcPathFor(String audioPath) {
-  final base = audioPath.replaceAll(
-      RegExp(r'\.(mp3|flac|m4a)$', caseSensitive: false), '');
-  final lrc = '$base.lrc';
-  if (File(lrc).existsSync()) return lrc;
-  final txt = '$base.txt';
-  if (File(txt).existsSync()) return txt;
-  return null;
-}
-
-String _lrcSavePath(String audioPath) {
-  final base = audioPath.replaceAll(
-      RegExp(r'\.(mp3|flac|m4a)$', caseSensitive: false), '');
-  return '$base.lrc';
-}
-
-// ─── Lyrics fetch: asset cache → lrclib.net → lyrics.ovh ────────────────────
-
-Future<String?> _fetchLrcFromNet({
-  required String title,
-  String? artist,
-  int? durationSeconds,
-}) async {
-  final assetHit = await _loadFromAssets(title);
-  if (assetHit != null) return assetHit;
-  final lrclibHit = await _fetchFromLrclib(
-      title: title, artist: artist, durationSeconds: durationSeconds);
-  if (lrclibHit != null) return lrclibHit;
-  return _fetchFromLyricsOvh(title: title, artist: artist);
-}
-
-Future<String?> _loadFromAssets(String title) async {
-  for (final path in [
-    'assets/lyrics/$title.lrc',
-    'assets/lyrics/$title.txt',
-    'assets/lyrics/${title.replaceAll(' ', '_')}.lrc',
-  ]) {
-    try {
-      final s = await rootBundle.loadString(path);
-      if (s.trim().isNotEmpty) return s;
-    } catch (_) {}
-  }
-  return null;
-}
-
-Future<String?> _fetchFromLrclib(
-    {required String title, String? artist, int? durationSeconds}) async {
-  const base = 'https://lrclib.net/api';
-  Future<String?> q(Uri uri) async {
-    try {
-      final res = await http.get(uri, headers: {
-        'User-Agent': 'Resonance/1.0'
-      }).timeout(const Duration(seconds: 8));
-      if (res.statusCode != 200) return null;
-      final json = jsonDecode(res.body);
-      String? pick(Map e) {
-        final s = e['syncedLyrics'] as String?;
-        final p = e['plainLyrics'] as String?;
-        return (s != null && s.isNotEmpty) ? s : p;
-      }
-
-      if (json is List) {
-        if (json.isEmpty) return null;
-        final synced = json.where((e) =>
-            e['syncedLyrics'] != null &&
-            (e['syncedLyrics'] as String).isNotEmpty);
-        final best = synced.isNotEmpty ? synced.first : json.first;
-        return pick(best as Map);
-      } else if (json is Map) {
-        return pick(json as Map);
-      }
-    } catch (_) {}
-    return null;
-  }
-
-  if (artist != null && artist != 'Unknown Artist' && durationSeconds != null) {
-    final r = await q(Uri.parse('$base/get').replace(queryParameters: {
-      'track_name': title,
-      'artist_name': artist,
-      'duration': '$durationSeconds',
-    }));
-    if (r != null) return r;
-  }
-  if (artist != null && artist != 'Unknown Artist') {
-    final r = await q(Uri.parse('$base/search').replace(queryParameters: {
-      'track_name': title,
-      'artist_name': artist,
-    }));
-    if (r != null) return r;
-  }
-  return q(Uri.parse('$base/search')
-      .replace(queryParameters: {'track_name': title}));
-}
-
-Future<String?> _fetchFromLyricsOvh(
-    {required String title, String? artist}) async {
-  if (artist == null || artist == 'Unknown Artist') return null;
-  try {
-    final res = await http
-        .get(Uri.parse(
-            'https://api.lyrics.ovh/v1/${Uri.encodeComponent(artist)}/${Uri.encodeComponent(title)}'))
-        .timeout(const Duration(seconds: 8));
-    if (res.statusCode != 200) return null;
-    final body = res.body;
-    final start = body.indexOf('"lyrics"');
-    if (start < 0) return null;
-    final q1 = body.indexOf('"', start + 9);
-    final q2 = body.lastIndexOf('"');
-    if (q1 < 0 || q2 <= q1) return null;
-    final raw = body
-        .substring(q1 + 1, q2)
-        .replaceAll('\\n', '\n')
-        .replaceAll('\\r', '')
-        .trim();
-    return raw.isNotEmpty ? raw : null;
-  } catch (_) {
-    return null;
-  }
-}
-
-// ─── Main Screen ─────────────────────────────────────────────────────────────
 
 class NowPlayingScreen extends StatefulWidget {
   const NowPlayingScreen({super.key});
@@ -267,7 +92,10 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
       backgroundColor: AppTheme.surface,
       shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-      builder: (_) => Obx(() => Column(
+      isScrollControlled: true,
+      builder: (_) => Obx(() => SafeArea(
+              child: SingleChildScrollView(
+                  child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               const SizedBox(height: 8),
@@ -310,12 +138,10 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
                     )),
               const SizedBox(height: 16),
             ],
-          )),
+          )))),
     );
   }
 }
-
-// ─── Player Tab ───────────────────────────────────────────────────────────────
 
 class _PlayerTab extends StatefulWidget {
   final PlayerController ctrl;
@@ -367,11 +193,6 @@ class _PlayerTabState extends State<_PlayerTab> {
                   song: song,
                   meta: meta,
                   onAddToPlaylist: widget.onAddToPlaylist),
-              // FIX-LYRICS-SONG-CHANGE: ValueKey forces full widget recreation
-              // when song.path changes, so ScrollController resets to 0 and
-              // stale lyrics state is discarded. Without this key, Flutter
-              // reuses the old _LyricsPageState and tries to scroll to the
-              // old song's active line index in the new (empty) scroll area.
               _LyricsPage(
                   key: ValueKey(song.path), ctrl: widget.ctrl, song: song),
             ],
@@ -400,8 +221,6 @@ class _PlayerTabState extends State<_PlayerTab> {
     });
   }
 }
-
-// ─── Player Page ──────────────────────────────────────────────────────────────
 
 class _PlayerPage extends StatelessWidget {
   final PlayerController ctrl;
@@ -480,8 +299,6 @@ class _PlayerPage extends StatelessWidget {
   }
 }
 
-// ─── Album Art ────────────────────────────────────────────────────────────────
-
 class _AlbumArtWidget extends StatelessWidget {
   final SongFile song;
   final SongMetadata? meta;
@@ -509,16 +326,17 @@ class _AlbumArtWidget extends StatelessWidget {
             border: Border.all(
                 color: hasArt
                     ? Colors.white12
-                    : AppTheme.primary.withOpacity(0.3)),
+                    : AppTheme.primary.withValues(alpha: 0.3)),
             boxShadow: [
               BoxShadow(
-                  color: AppTheme.primary.withOpacity(hasArt ? 0.1 : 0.2),
+                  color: AppTheme.primary.withValues(alpha: hasArt ? 0.1 : 0.2),
                   blurRadius: 40,
                   offset: const Offset(0, 8))
             ],
           ),
           child: hasArt
-              ? Image.file(File(artPath!),
+              ? Image.file(File(artPath),
+                  cacheWidth: 720,
                   fit: BoxFit.cover,
                   width: double.infinity,
                   height: double.infinity)
@@ -529,7 +347,8 @@ class _AlbumArtWidget extends StatelessWidget {
                   const SizedBox(height: 8),
                   Text('Long-press to add art',
                       style: TextStyle(
-                          color: Colors.white.withOpacity(0.2), fontSize: 11)),
+                          color: Colors.white.withValues(alpha: 0.2),
+                          fontSize: 11)),
                 ])),
         ),
       ),
@@ -537,14 +356,11 @@ class _AlbumArtWidget extends StatelessWidget {
   }
 }
 
-// ─── Lyrics Page ──────────────────────────────────────────────────────────────
-
 enum _LyricsState { idle, fetching, loaded, notFound, error }
 
 class _LyricsPage extends StatefulWidget {
   final PlayerController ctrl;
   final SongFile song;
-  // KEY IS SET BY PARENT: ValueKey(song.path) — see _PlayerTabState.build()
   const _LyricsPage({super.key, required this.ctrl, required this.song});
 
   @override
@@ -553,19 +369,18 @@ class _LyricsPage extends StatefulWidget {
 
 class _LyricsPageState extends State<_LyricsPage> {
   List<LrcLine> _lines = [];
+  List<GlobalKey> _lineKeys = [];
   String? _plainText;
   _LyricsState _state = _LyricsState.idle;
-  String? _loadedFor;
-  bool _fetching = false;
-  // ScrollController starts fresh on every widget creation (new song)
+  int _loadToken = 0;
+  int? _scrolledToIdx;
   final ScrollController _scrollCtrl = ScrollController();
 
   @override
   void initState() {
     super.initState();
-    // Load immediately when the widget is created for this song
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _load(widget.song);
+      if (mounted) _load();
     });
   }
 
@@ -575,130 +390,96 @@ class _LyricsPageState extends State<_LyricsPage> {
     super.dispose();
   }
 
-  Future<void> _load(SongFile song) async {
-    if (_loadedFor == song.path && _state == _LyricsState.loaded) return;
-    if (_loadedFor == song.path && _fetching) return;
-    _loadedFor = song.path;
-    _lines = [];
-    _plainText = null;
-    _fetching = false;
-
-    final localPath = _lrcPathFor(song.path);
-    if (localPath != null) {
-      _parseLocal(localPath);
-      return;
-    }
-
-    if (!mounted) return;
+  Future<void> _load() async {
+    final token = ++_loadToken;
+    final song = widget.song;
     setState(() {
       _state = _LyricsState.fetching;
-      _fetching = true;
+      _lines = [];
+      _lineKeys = [];
+      _plainText = null;
+      _scrolledToIdx = null;
     });
 
     try {
-      String title = song.name;
-      String? artist;
-      int? durSecs;
-      try {
+      var content = await readLocalLyrics(song.path);
+      if (content == null) {
+        String title = song.name;
+        String? artist;
         final m = Get.find<MetadataService>().get(song.path);
         if (m?.customTitle?.isNotEmpty == true) title = m!.customTitle!;
         if (m?.customArtist?.isNotEmpty == true) artist = m!.customArtist!;
-      } catch (_) {}
-      try {
-        final d = Get.find<PlayerController>().duration.value;
-        if (d.inSeconds > 0) durSecs = d.inSeconds;
-      } catch (_) {}
+        final d = widget.ctrl.duration.value;
 
-      final content = await _fetchLrcFromNet(
-          title: title, artist: artist, durationSeconds: durSecs);
-      if (!mounted) return;
+        content = await fetchLyrics(
+            title: title,
+            artist: artist,
+            durationSeconds: d.inSeconds > 0 ? d.inSeconds : null);
+        if (content != null && content.trim().isNotEmpty) {
+          try {
+            await saveLyrics(song.path, content);
+          } catch (_) {}
+        }
+      }
+      if (!mounted || token != _loadToken) return;
 
       if (content == null || content.trim().isEmpty) {
-        setState(() {
-          _state = _LyricsState.notFound;
-          _fetching = false;
-        });
+        setState(() => _state = _LyricsState.notFound);
         return;
       }
 
-      try {
-        await File(_lrcSavePath(song.path)).writeAsString(content);
-      } catch (_) {}
-
       final parsed = parseLrc(content);
+      final text = content.trim();
       setState(() {
-        _fetching = false;
         if (parsed.isNotEmpty) {
           _lines = parsed;
+          _lineKeys = List.generate(parsed.length, (_) => GlobalKey());
         } else {
-          _plainText = content.trim();
+          _plainText = text;
         }
         _state = _LyricsState.loaded;
       });
     } catch (_) {
-      if (!mounted) return;
-      setState(() {
-        _state = _LyricsState.error;
-        _fetching = false;
-      });
-    }
-  }
-
-  void _parseLocal(String path) {
-    try {
-      final content = File(path).readAsStringSync();
-      final parsed = path.endsWith('.lrc') ? parseLrc(content) : <LrcLine>[];
-      setState(() {
-        if (parsed.isNotEmpty) {
-          _lines = parsed;
-        } else {
-          _plainText = content.trim();
-        }
-        _state = _LyricsState.loaded;
-        _fetching = false;
-      });
-    } catch (_) {
-      setState(() {
-        _state = _LyricsState.error;
-        _fetching = false;
-      });
+      if (!mounted || token != _loadToken) return;
+      setState(() => _state = _LyricsState.error);
     }
   }
 
   int _activeIdx(Duration pos) {
-    if (_lines.isEmpty) return -1;
-    int a = 0;
+    int active = -1;
     for (int i = 0; i < _lines.length; i++) {
-      if (_lines[i].time <= pos)
-        a = i;
-      else
-        break;
+      if (_lines[i].time > pos) break;
+      active = i;
     }
-    return a;
+    return active;
   }
 
   void _autoScroll(int idx) {
-    if (!_scrollCtrl.hasClients || idx < 0) return;
-    if (!_scrollCtrl.position.hasContentDimensions) return;
-    final t = (idx * 56.0) - (_scrollCtrl.position.viewportDimension / 2) + 28;
-    _scrollCtrl.animateTo(t.clamp(0, _scrollCtrl.position.maxScrollExtent),
-        duration: const Duration(milliseconds: 300), curve: Curves.easeOut);
+    if (!mounted || idx < 0 || idx >= _lineKeys.length) return;
+    final lineContext = _lineKeys[idx].currentContext;
+    if (lineContext != null) {
+      Scrollable.ensureVisible(lineContext,
+          alignment: 0.5,
+          duration: const Duration(milliseconds: 300),
+          curve: Curves.easeOut);
+      return;
+    }
+    if (!_scrollCtrl.hasClients) return;
+    final position = _scrollCtrl.position;
+    if (!position.hasContentDimensions) return;
+    final estimate = (idx * 56.0) - (position.viewportDimension / 2) + 28;
+    _scrollCtrl.jumpTo(estimate.clamp(0.0, position.maxScrollExtent));
+    _scrolledToIdx = null;
   }
 
-  void _reset() {
-    setState(() {
-      _state = _LyricsState.idle;
-      _loadedFor = null;
-    });
-    _load(widget.song);
+  Future<void> _openSyncStudio() async {
+    await Get.to(() => LyricsSyncScreen(song: widget.song));
+    if (mounted) _load();
   }
 
   @override
   Widget build(BuildContext context) {
     return Obx(() {
-      // Guard: only use lyrics that belong to the currently playing song.
-      // This prevents race conditions where position from song A scrolls
-      // lyrics of song B.
       final currentSong = widget.ctrl.currentSong;
       if (currentSong == null || currentSong.path != widget.song.path) {
         return const Center(
@@ -738,8 +519,7 @@ class _LyricsPageState extends State<_LyricsPage> {
                 textAlign: TextAlign.center),
             const SizedBox(height: 20),
             ElevatedButton.icon(
-              onPressed: () =>
-                  Get.to(() => LyricsSyncScreen(song: widget.song)),
+              onPressed: _openSyncStudio,
               icon: const Icon(Icons.tune_rounded, size: 16),
               label: const Text('Open Sync Studio'),
               style: ElevatedButton.styleFrom(
@@ -750,7 +530,7 @@ class _LyricsPageState extends State<_LyricsPage> {
             ),
             const SizedBox(height: 10),
             OutlinedButton.icon(
-              onPressed: _reset,
+              onPressed: _load,
               icon: const Icon(Icons.refresh_rounded,
                   size: 16, color: AppTheme.primary),
               label: const Text('Try again',
@@ -771,7 +551,7 @@ class _LyricsPageState extends State<_LyricsPage> {
               style: TextStyle(color: Colors.white38, fontSize: 16)),
           const SizedBox(height: 20),
           OutlinedButton.icon(
-            onPressed: _reset,
+            onPressed: _load,
             icon: const Icon(Icons.refresh_rounded,
                 size: 16, color: AppTheme.primary),
             label:
@@ -793,8 +573,11 @@ class _LyricsPageState extends State<_LyricsPage> {
 
       final pos = widget.ctrl.position.value;
       final activeIdx = _activeIdx(pos);
-      WidgetsBinding.instance
-          .addPostFrameCallback((_) => _autoScroll(activeIdx));
+      if (activeIdx != _scrolledToIdx) {
+        _scrolledToIdx = activeIdx;
+        WidgetsBinding.instance
+            .addPostFrameCallback((_) => _autoScroll(activeIdx));
+      }
 
       return ListView.builder(
         controller: _scrollCtrl,
@@ -805,7 +588,8 @@ class _LyricsPageState extends State<_LyricsPage> {
           final isActive = i == activeIdx;
           final isPast = i < activeIdx;
           return GestureDetector(
-            onTap: () => widget.ctrl.seek(_lines[i].time.inSeconds.toDouble()),
+            key: _lineKeys[i],
+            onTap: () => widget.ctrl.seekTo(_lines[i].time),
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 200),
               padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
@@ -830,8 +614,6 @@ class _LyricsPageState extends State<_LyricsPage> {
     });
   }
 }
-
-// ─── Seek Bar ─────────────────────────────────────────────────────────────────
 
 class _SeekBar extends StatefulWidget {
   final PlayerController ctrl;
@@ -895,8 +677,6 @@ class _SeekBarState extends State<_SeekBar> {
   }
 }
 
-// ─── Controls ─────────────────────────────────────────────────────────────────
-
 class _Controls extends StatelessWidget {
   final PlayerController ctrl;
   const _Controls({required this.ctrl});
@@ -927,7 +707,7 @@ class _Controls extends StatelessWidget {
                   shape: BoxShape.circle,
                   boxShadow: [
                     BoxShadow(
-                        color: AppTheme.primary.withOpacity(0.4),
+                        color: AppTheme.primary.withValues(alpha: 0.4),
                         blurRadius: 20,
                         spreadRadius: 2)
                   ]),
@@ -962,17 +742,6 @@ class _Controls extends StatelessWidget {
   }
 }
 
-// ─── Queue Tab ────────────────────────────────────────────────────────────────
-//
-// FIX-QUEUE-SHUFFLE-ORDER: When shuffle is enabled, the list is reordered to
-// show the shuffle sequence instead of the raw alphabetical queue.
-// Layout: [current song at top] → [upcoming in shuffle order] → [already played, greyed]
-//
-// FIX-QUEUE-OVERFLOW: Flexible + ellipsis on the header text.
-//
-// FIX-QUEUE-SCROLL-RETRIGGER: Removed _lastScrolledTo guard so scroll fires
-// every time the Obx rebuilds (which only happens when queueIndex or queue changes).
-
 class _QueueTab extends StatefulWidget {
   final PlayerController ctrl;
   const _QueueTab({required this.ctrl});
@@ -983,6 +752,7 @@ class _QueueTab extends StatefulWidget {
 
 class _QueueTabState extends State<_QueueTab> {
   final ScrollController _scrollCtrl = ScrollController();
+  String? _scrolledFor;
 
   @override
   void dispose() {
@@ -990,8 +760,6 @@ class _QueueTabState extends State<_QueueTab> {
     super.dispose();
   }
 
-  // FIX-QUEUE-SCROLL-RETRIGGER: removed _lastScrolledTo check.
-  // This now fires on every queueIndex change, which is exactly when we want it.
   void _scrollToCurrentSong(int idx) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!_scrollCtrl.hasClients) return;
@@ -1025,49 +793,41 @@ class _QueueTabState extends State<_QueueTab> {
               ? ctrl.queue[currentQueueIdx]
               : null;
 
-      // FIX-QUEUE-SHUFFLE-ORDER:
-      // Build a display list that reflects actual playback order.
-      // Each entry: (songFile, originalQueueIndex, isPlayed)
       final List<({SongFile song, int queueIdx, bool isPlayed})> displayList;
 
       if (isShuffle && ctrl.shuffleOrder.isNotEmpty) {
-        // shuffleOrder[0..shufflePos] = played (including current at shufflePos)
-        // shuffleOrder[shufflePos+1..end] = upcoming
         final order = ctrl.shuffleOrder;
         final pos = ctrl.shufflePos;
         displayList = [
-          // Current song first (pos in shuffleOrder)
           if (pos < order.length && order[pos] < ctrl.queue.length)
             (
               song: ctrl.queue[order[pos]],
               queueIdx: order[pos],
               isPlayed: false
             ),
-          // Upcoming songs in shuffle order
           for (int i = pos + 1; i < order.length; i++)
             if (order[i] < ctrl.queue.length)
               (song: ctrl.queue[order[i]], queueIdx: order[i], isPlayed: false),
-          // Already-played songs (before pos, greyed out)
           for (int i = pos - 1; i >= 0; i--)
             if (order[i] < ctrl.queue.length)
               (song: ctrl.queue[order[i]], queueIdx: order[i], isPlayed: true),
         ];
       } else {
-        // Normal order — just show queue as-is
         displayList = [
           for (int i = 0; i < ctrl.queue.length; i++)
             (song: ctrl.queue[i], queueIdx: i, isPlayed: i < currentQueueIdx),
         ];
       }
 
-      // In normal mode, the current song's display index = currentQueueIdx.
-      // In shuffle mode, it's always index 0 in our display list.
       final displayCurrentIdx =
           isShuffle && ctrl.shuffleOrder.isNotEmpty ? 0 : currentQueueIdx;
-      _scrollToCurrentSong(displayCurrentIdx);
+      final scrollTarget = '${currentSong?.path}|$isShuffle';
+      if (scrollTarget != _scrolledFor) {
+        _scrolledFor = scrollTarget;
+        _scrollToCurrentSong(displayCurrentIdx);
+      }
 
       return Column(children: [
-        // FIX-QUEUE-OVERFLOW: Flexible wraps the long text so it can't overflow
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
           child: Row(children: [
@@ -1086,10 +846,8 @@ class _QueueTabState extends State<_QueueTab> {
                   style: TextStyle(color: Colors.white24, fontSize: 12)),
           ]),
         ),
-
         Expanded(
           child: isShuffle
-              // In shuffle mode: plain ListView (shuffle order can't be manually reordered)
               ? ListView.builder(
                   controller: _scrollCtrl,
                   itemCount: displayList.length,
@@ -1107,7 +865,6 @@ class _QueueTabState extends State<_QueueTab> {
                     );
                   },
                 )
-              // In normal mode: reorderable list
               : ReorderableListView.builder(
                   scrollController: _scrollCtrl,
                   itemCount: displayList.length,
@@ -1142,6 +899,8 @@ class _QueueTabState extends State<_QueueTab> {
     required bool isPlayed,
     required PlayerController ctrl,
   }) {
+    final meta = Get.find<MetadataService>();
+    final artist = meta.displayArtist(song.path);
     return SizedBox(
       key: key ?? ValueKey(song.path + displayIndex.toString()),
       height: 68,
@@ -1152,13 +911,13 @@ class _QueueTabState extends State<_QueueTab> {
           height: 36,
           decoration: BoxDecoration(
             color: isCurrent
-                ? AppTheme.primary.withOpacity(0.2)
+                ? AppTheme.primary.withValues(alpha: 0.2)
                 : isPlayed
-                    ? Colors.white.withOpacity(0.03)
-                    : Colors.white.withOpacity(0.06),
+                    ? Colors.white.withValues(alpha: 0.03)
+                    : Colors.white.withValues(alpha: 0.06),
             borderRadius: BorderRadius.circular(8),
           ),
-          child: isCurrent && ctrl.isPlaying.value
+          child: Obx(() => isCurrent && ctrl.isPlaying.value
               ? const Icon(Icons.equalizer_rounded,
                   color: AppTheme.primary, size: 16)
               : Center(
@@ -1170,9 +929,9 @@ class _QueueTabState extends State<_QueueTab> {
                                   ? Colors.white12
                                   : Colors.white30,
                           fontSize: 12,
-                          fontWeight: FontWeight.bold))),
+                          fontWeight: FontWeight.bold)))),
         ),
-        title: Text(song.name,
+        title: Text(meta.displayTitle(song.path, song.name),
             style: TextStyle(
               color: isCurrent
                   ? AppTheme.primary
@@ -1184,7 +943,10 @@ class _QueueTabState extends State<_QueueTab> {
             ),
             maxLines: 1,
             overflow: TextOverflow.ellipsis),
-        subtitle: Text(song.ext.toUpperCase(),
+        subtitle: Text(
+            artist == 'Unknown Artist' ? song.ext.toUpperCase() : artist,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: TextStyle(
                 color: isPlayed ? Colors.white12 : Colors.white24,
                 fontSize: 11)),
@@ -1203,8 +965,6 @@ class _QueueTabState extends State<_QueueTab> {
   }
 }
 
-// ─── Edit Metadata Sheet ──────────────────────────────────────────────────────
-
 class EditMetadataSheet extends StatefulWidget {
   final SongFile song;
   const EditMetadataSheet({super.key, required this.song});
@@ -1218,6 +978,7 @@ class _EditMetadataSheetState extends State<EditMetadataSheet> {
   late TextEditingController _artistCtrl;
   late TextEditingController _albumCtrl;
   String? _artPath;
+  String? _savedArtPath;
   bool _saving = false;
 
   @override
@@ -1231,10 +992,12 @@ class _EditMetadataSheetState extends State<EditMetadataSheet> {
     _artistCtrl = TextEditingController(text: meta?.customArtist ?? '');
     _albumCtrl = TextEditingController(text: meta?.customAlbum ?? '');
     _artPath = meta?.artImagePath;
+    _savedArtPath = _artPath;
   }
 
   @override
   void dispose() {
+    if (_artPath != _savedArtPath) _deleteOwnArt(_artPath);
     _titleCtrl.dispose();
     _artistCtrl.dispose();
     _albumCtrl.dispose();
@@ -1246,13 +1009,26 @@ class _EditMetadataSheetState extends State<EditMetadataSheet> {
       final xfile = await ImagePicker().pickImage(source: ImageSource.gallery);
       if (xfile == null) return;
       final appDir = await getApplicationDocumentsDirectory();
-      final dest = '${appDir.path}/art_${widget.song.path.hashCode.abs()}.jpg';
+      final dest =
+          '${appDir.path}/art_${DateTime.now().microsecondsSinceEpoch}.jpg';
       await File(xfile.path).copy(dest);
+      final replaced = _artPath;
+      if (replaced != _savedArtPath) _deleteOwnArt(replaced);
+      if (!mounted) return;
       setState(() => _artPath = dest);
     } catch (e) {
       Get.snackbar('Error', 'Could not pick image: $e',
           backgroundColor: AppTheme.surface, colorText: Colors.white);
     }
+  }
+
+  void _deleteOwnArt(String? path) {
+    if (path == null || !path.split('/').last.startsWith('art_')) return;
+    try {
+      final file = File(path);
+      FileImage(file).evict();
+      if (file.existsSync()) file.deleteSync();
+    } catch (_) {}
   }
 
   Future<void> _save() async {
@@ -1269,10 +1045,10 @@ class _EditMetadataSheetState extends State<EditMetadataSheet> {
             _albumCtrl.text.trim().isNotEmpty ? _albumCtrl.text.trim() : null,
         artImagePath: _artPath,
       ));
-      try {
-        Get.find<PlayerController>().refreshCurrentSongNotification();
-      } catch (_) {}
-      Get.back();
+      if (_savedArtPath != _artPath) _deleteOwnArt(_savedArtPath);
+      _savedArtPath = _artPath;
+      Get.find<PlayerController>().refreshCurrentSongNotification();
+      if (mounted) Navigator.of(context).pop();
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -1290,7 +1066,8 @@ class _EditMetadataSheetState extends State<EditMetadataSheet> {
           left: 20,
           right: 20,
           top: 12),
-      child: Column(mainAxisSize: MainAxisSize.min, children: [
+      child: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
         Container(
             width: 36,
             height: 4,
@@ -1309,12 +1086,15 @@ class _EditMetadataSheetState extends State<EditMetadataSheet> {
             width: 80,
             height: 80,
             decoration: BoxDecoration(
-              color: AppTheme.primary.withOpacity(0.15),
+              color: AppTheme.primary.withValues(alpha: 0.15),
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: AppTheme.primary.withOpacity(0.4)),
+              border:
+                  Border.all(color: AppTheme.primary.withValues(alpha: 0.4)),
               image: hasArt
                   ? DecorationImage(
-                      image: FileImage(File(_artPath!)), fit: BoxFit.cover)
+                      image:
+                          ResizeImage(FileImage(File(_artPath!)), width: 240),
+                      fit: BoxFit.cover)
                   : null,
             ),
             child: hasArt
@@ -1325,8 +1105,8 @@ class _EditMetadataSheetState extends State<EditMetadataSheet> {
         ),
         const SizedBox(height: 4),
         Text('Tap to change artwork',
-            style:
-                TextStyle(color: Colors.white.withOpacity(0.3), fontSize: 11)),
+            style: TextStyle(
+                color: Colors.white.withValues(alpha: 0.3), fontSize: 11)),
         const SizedBox(height: 16),
         _field(_titleCtrl, 'Title', widget.song.name),
         const SizedBox(height: 10),
@@ -1353,7 +1133,7 @@ class _EditMetadataSheetState extends State<EditMetadataSheet> {
                 : const Text('Save', style: TextStyle(fontSize: 15)),
           ),
         ),
-      ]),
+      ])),
     );
   }
 

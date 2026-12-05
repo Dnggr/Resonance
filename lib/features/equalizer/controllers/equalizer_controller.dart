@@ -1,4 +1,3 @@
-// lib/features/equalizer/controllers/equalizer_controller.dart
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
@@ -34,32 +33,21 @@ class EqualizerController extends GetxController {
   RxInt minLevel = (-1500).obs;
   RxInt maxLevel = 1500.obs;
 
-  // Track the last session ID we initialized with.
-  // If the session ID changes (shouldn't normally happen with a shared player,
-  // but can on some devices), we re-init.
+  RxBool ready = false.obs;
   int? _lastSessionId;
+  bool _hasUserState = false;
 
   List<EqualizerPreset> get presets => _presets;
 
   bool get isInitialized => _lastSessionId != null;
 
   Future<void> init(int audioSessionId) async {
-    // ── FIX: Guard on session ID, not a boolean ──────────────────────────
-    // Old code: `if (_isInitialized) return;`
-    // Problem: On the first song, _isInitialized was false → init ran → worked.
-    // But the EQ screen showed "Play a song first" because numBands was 0
-    // during the async gap. On the second song, _isInitialized was true → skipped.
-    //
-    // New behavior:
-    // - If same session ID → skip (safe, no glitch)
-    // - If different session ID → re-init (handles device edge cases)
-    // - If first time → always init
     if (_lastSessionId == audioSessionId) return;
 
     try {
       await _channel.invokeMethod('init', {'sessionId': audioSessionId});
 
-      final bands = (await _channel.invokeMethod<int>('getNumBands')) ?? 5;
+      final bands = (await _channel.invokeMethod<int>('getNumBands')) ?? 0;
       numBands.value = bands;
 
       final range =
@@ -70,44 +58,53 @@ class EqualizerController extends GetxController {
       }
 
       final freqs = <int>[];
+      final deviceLevels = <int>[];
       for (int i = 0; i < bands; i++) {
-        final f = await _channel
+        freqs.add(await _channel
                 .invokeMethod<int>('getBandCenterFreq', {'band': i}) ??
-            0;
-        freqs.add(f);
+            0);
+        deviceLevels.add(
+            await _channel.invokeMethod<int>('getBandLevel', {'band': i}) ?? 0);
       }
       centerFreqs.assignAll(freqs);
 
-      final lvls = <int>[];
-      for (int i = 0; i < bands; i++) {
-        final l =
-            await _channel.invokeMethod<int>('getBandLevel', {'band': i}) ?? 0;
-        lvls.add(l);
-      }
-      levels.assignAll(lvls);
-
-      // ── FIX: Mark initialized LAST, after all reactive vars are set ─────
-      // Previously _isInitialized = true came BEFORE the data was loaded,
-      // causing the EQ screen to render with stale/empty data on first open.
       _lastSessionId = audioSessionId;
-
-      debugPrint('EQ initialized: $bands bands, '
-          'range ${minLevel.value}..${maxLevel.value} mB, '
-          'session: $audioSessionId');
+      if (_hasUserState && levels.length == bands) {
+        await _reapplyState();
+      } else {
+        levels.assignAll(deviceLevels);
+      }
+      ready.value = true;
     } catch (e) {
-      // EQ not supported on this device — app keeps working without it.
-      // Don't set _lastSessionId so we retry on next song.
+      _lastSessionId = null;
+      ready.value = false;
       debugPrint('EQ init failed (non-fatal): $e');
+    }
+  }
+
+  Future<void> _reapplyState() async {
+    for (int i = 0; i < levels.length; i++) {
+      await _channel
+          .invokeMethod('setBandLevel', {'band': i, 'level': levels[i]});
+    }
+    await _channel.invokeMethod('setBassBoost', {'strength': bassBoost.value});
+    await _channel.invokeMethod('setGain', {'gain': gain.value});
+    await _channel
+        .invokeMethod('setVirtualizer', {'strength': virtualizer.value});
+    if (!enabled.value) {
+      await _channel.invokeMethod('setEqEnabled', {'enabled': false});
     }
   }
 
   Future<void> setBandLevel(int band, int levelMillibels) async {
     if (!isInitialized) return;
     if (band < 0 || band >= levels.length) return;
-    levels[band] = levelMillibels;
+    final level = levelMillibels.clamp(minLevel.value, maxLevel.value);
+    levels[band] = level;
+    _hasUserState = true;
     try {
-      await _channel.invokeMethod(
-          'setBandLevel', {'band': band, 'level': levelMillibels});
+      await _channel
+          .invokeMethod('setBandLevel', {'band': band, 'level': level});
     } catch (e) {
       debugPrint('setBandLevel error: $e');
     }
@@ -116,6 +113,7 @@ class EqualizerController extends GetxController {
   Future<void> setEnabled(bool value) async {
     if (!isInitialized) return;
     enabled.value = value;
+    _hasUserState = true;
     try {
       await _channel.invokeMethod('setEqEnabled', {'enabled': value});
     } catch (e) {
@@ -135,6 +133,7 @@ class EqualizerController extends GetxController {
   Future<void> setBassBoost(int strength) async {
     if (!isInitialized) return;
     bassBoost.value = strength.clamp(0, 1000);
+    _hasUserState = true;
     try {
       await _channel
           .invokeMethod('setBassBoost', {'strength': bassBoost.value});
@@ -146,6 +145,7 @@ class EqualizerController extends GetxController {
   Future<void> setGain(int gainMillibels) async {
     if (!isInitialized) return;
     gain.value = gainMillibels.clamp(0, 1200);
+    _hasUserState = true;
     try {
       await _channel.invokeMethod('setGain', {'gain': gain.value});
     } catch (e) {
@@ -156,6 +156,7 @@ class EqualizerController extends GetxController {
   Future<void> setVirtualizer(int strength) async {
     if (!isInitialized) return;
     virtualizer.value = strength.clamp(0, 1000);
+    _hasUserState = true;
     try {
       await _channel
           .invokeMethod('setVirtualizer', {'strength': virtualizer.value});
@@ -169,6 +170,7 @@ class EqualizerController extends GetxController {
     try {
       await _channel.invokeMethod('release');
       _lastSessionId = null;
+      ready.value = false;
     } catch (e) {
       debugPrint('EQ release error: $e');
     }

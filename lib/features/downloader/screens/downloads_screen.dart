@@ -95,7 +95,7 @@ class DownloadsScreen extends StatelessWidget {
       Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
         decoration: BoxDecoration(
-            color: color.withOpacity(0.15),
+            color: color.withValues(alpha: 0.15),
             borderRadius: BorderRadius.circular(10)),
         child: Text('$count',
             style: TextStyle(
@@ -105,7 +105,6 @@ class DownloadsScreen extends StatelessWidget {
   }
 }
 
-// ─── Active Download Tile ─────────────────────────────────────
 class _ActiveTile extends StatelessWidget {
   final DownloadTask task;
   final DownloaderService svc;
@@ -115,7 +114,6 @@ class _ActiveTile extends StatelessWidget {
   Widget build(BuildContext context) {
     return Obx(() {
       final status = task.status.value;
-      final isDone = status == DownloadStatus.done;
       final isError = status == DownloadStatus.error;
       final isPaused = status == DownloadStatus.paused;
       final isActive = status == DownloadStatus.downloading ||
@@ -128,11 +126,11 @@ class _ActiveTile extends StatelessWidget {
           borderRadius: BorderRadius.circular(14),
           border: Border.all(
             color: isError
-                ? AppTheme.accent.withOpacity(0.3)
+                ? AppTheme.accent.withValues(alpha: 0.3)
                 : isPaused
-                    ? Colors.orangeAccent.withOpacity(0.3)
+                    ? Colors.orangeAccent.withValues(alpha: 0.3)
                     : isActive
-                        ? AppTheme.primary.withOpacity(0.3)
+                        ? AppTheme.primary.withValues(alpha: 0.3)
                         : Colors.white.withValues(alpha: 0.08),
           ),
         ),
@@ -147,6 +145,7 @@ class _ActiveTile extends StatelessWidget {
                     width: 46,
                     height: 46,
                     fit: BoxFit.cover,
+                    cacheWidth: 138,
                     errorBuilder: (_, __, ___) => Container(
                         width: 46,
                         height: 46,
@@ -228,7 +227,7 @@ class _ActiveTile extends StatelessWidget {
               if (isError)
                 _actionBtn('Retry', AppTheme.accent, () => svc.retryTask(task),
                     borderColor: AppTheme.accent),
-              if (isError || isPaused) ...[
+              if (isError || isPaused || isActive) ...[
                 const SizedBox(width: 6),
                 GestureDetector(
                   onTap: () => svc.cancelTask(task),
@@ -251,9 +250,10 @@ class _ActiveTile extends StatelessWidget {
         margin: const EdgeInsets.only(left: 8),
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
         decoration: BoxDecoration(
-          color: color.withOpacity(0.1),
+          color: color.withValues(alpha: 0.1),
           borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: (borderColor ?? color).withOpacity(0.3)),
+          border:
+              Border.all(color: (borderColor ?? color).withValues(alpha: 0.3)),
         ),
         child: Text(label,
             style: TextStyle(
@@ -285,7 +285,6 @@ class _ActiveTile extends StatelessWidget {
   }
 }
 
-// ─── History Tile (persisted) ─────────────────────────────────
 class _HistoryTile extends StatelessWidget {
   final DownloadRecord record;
   final DownloaderService svc;
@@ -298,7 +297,7 @@ class _HistoryTile extends StatelessWidget {
       decoration: BoxDecoration(
         color: AppTheme.surface,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: Colors.greenAccent.withOpacity(0.15)),
+        border: Border.all(color: Colors.greenAccent.withValues(alpha: 0.15)),
       ),
       child: ListTile(
         contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
@@ -308,6 +307,7 @@ class _HistoryTile extends StatelessWidget {
               width: 46,
               height: 46,
               fit: BoxFit.cover,
+              cacheWidth: 138,
               errorBuilder: (_, __, ___) => Container(
                   width: 46,
                   height: 46,

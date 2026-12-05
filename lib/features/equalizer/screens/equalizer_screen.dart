@@ -32,8 +32,8 @@ class EqualizerScreen extends StatelessWidget {
                           fontSize: 13)),
                   Switch(
                     value: eq.enabled.value,
-                    activeColor: AppTheme.primary,
-                    onChanged: eq.setEnabled,
+                    activeThumbColor: AppTheme.primary,
+                    onChanged: eq.ready.value ? eq.setEnabled : null,
                   ),
                   const SizedBox(width: 4),
                 ],
@@ -41,14 +41,12 @@ class EqualizerScreen extends StatelessWidget {
         ],
       ),
       body: Obx(() {
-        // Show a friendly message if EQ is not available on this device
-        // (e.g. some emulators, Bluetooth-only setups)
-        if (eq.numBands.value == 0) {
+        if (!eq.ready.value || eq.numBands.value == 0) {
           return const Center(
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               Icon(Icons.equalizer_rounded, size: 56, color: Colors.white12),
               SizedBox(height: 12),
-              Text('EQ not initialized yet',
+              Text('EQ not ready yet',
                   style: TextStyle(color: Colors.white54, fontSize: 15)),
               SizedBox(height: 6),
               Text('Play a song first, then return here',
@@ -138,13 +136,13 @@ class _PresetChips extends StatelessWidget {
                     const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                 decoration: BoxDecoration(
                   color: selected
-                      ? AppTheme.primary.withOpacity(0.2)
+                      ? AppTheme.primary.withValues(alpha: 0.2)
                       : AppTheme.surface,
                   borderRadius: BorderRadius.circular(20),
                   border: Border.all(
                     color: selected
                         ? AppTheme.primary
-                        : Colors.white.withOpacity(0.1),
+                        : Colors.white.withValues(alpha: 0.1),
                   ),
                 ),
                 child: Text(eq.presets[i].name,
@@ -178,7 +176,7 @@ class _EQBands extends StatelessWidget {
         decoration: BoxDecoration(
           color: AppTheme.surface,
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: Colors.white.withOpacity(0.08)),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
         ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.end,
@@ -277,7 +275,7 @@ class _EffectSlider extends StatelessWidget {
           decoration: BoxDecoration(
             color: AppTheme.surface,
             borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: Colors.white.withOpacity(0.08)),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
           ),
           child: Row(children: [
             Expanded(

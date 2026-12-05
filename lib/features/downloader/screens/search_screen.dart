@@ -5,6 +5,7 @@ import 'package:get/get.dart';
 import 'package:just_audio/just_audio.dart';
 import '../../../core/theme/app_theme.dart';
 import '../services/downloader_service.dart';
+import '../../player/controllers/player_controller.dart';
 import 'downloads_screen.dart';
 
 class SearchScreen extends StatefulWidget {
@@ -20,19 +21,17 @@ class _SearchScreenState extends State<SearchScreen> {
   final LayerLink _layerLink = LayerLink();
   OverlayEntry? _suggestionOverlay;
 
-// ── Preview state ──────────────────────────────────────────────
   AudioPlayer? _preview;
   String? _previewingId;
   bool _previewLoading = false;
-
-// No initState needed for preview
+  int _previewToken = 0;
 
   @override
   void dispose() {
     _removeSuggestions();
     _ctrl.dispose();
     _focusNode.dispose();
-    _preview?.stop();
+    _previewToken++;
     _preview?.dispose();
     super.dispose();
   }
@@ -59,7 +58,8 @@ class _SearchScreenState extends State<SearchScreen> {
               decoration: BoxDecoration(
                 color: const Color(0xFF1E1E3A),
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: AppTheme.primary.withOpacity(0.3)),
+                border:
+                    Border.all(color: AppTheme.primary.withValues(alpha: 0.3)),
                 boxShadow: const [
                   BoxShadow(
                       color: Colors.black54,
@@ -107,72 +107,72 @@ class _SearchScreenState extends State<SearchScreen> {
     Overlay.of(context).insert(_suggestionOverlay!);
   }
 
+  Future<void> _stopPreview() async {
+    final player = _preview;
+    _preview = null;
+    if (player == null) return;
+    try {
+      await player.stop();
+    } catch (_) {}
+    await player.dispose();
+  }
+
+  void _clearPreviewState() {
+    if (!mounted) return;
+    setState(() {
+      _previewingId = null;
+      _previewLoading = false;
+    });
+  }
+
   Future<void> _togglePreview(String videoId) async {
-    // ── Stop whatever is currently playing ──────────────────────
+    final token = ++_previewToken;
     final wasPlayingThis = _previewingId == videoId;
-    if (_preview != null) {
-      await _preview!.stop();
-      _preview!.dispose();
-      _preview = null;
-    }
-    if (mounted)
-      setState(() {
-        _previewingId = null;
-        _previewLoading = false;
-      });
+    await _stopPreview();
+    _clearPreviewState();
+    if (wasPlayingThis || !mounted || token != _previewToken) return;
 
-    // If tapped same song → it was a toggle-off, we're done
-    if (wasPlayingThis) return;
+    setState(() {
+      _previewLoading = true;
+      _previewingId = videoId;
+    });
 
-    // ── Start new preview ───────────────────────────────────────
-    if (mounted)
-      setState(() {
-        _previewLoading = true;
-        _previewingId = videoId;
-      });
-
+    AudioPlayer? player;
     try {
       final url = await _svc.getPreviewUrl(videoId);
+      if (!mounted || token != _previewToken) return;
       if (url == null || url.isEmpty) {
         throw Exception('No audio stream available');
       }
-      if (!mounted) return;
 
-      // Fresh AudioPlayer — never reuse
-      _preview = AudioPlayer();
+      if (Get.isRegistered<PlayerController>()) {
+        Get.find<PlayerController>().pause();
+      }
 
-      // Listen for natural end
-      _preview!.playerStateStream.listen((state) {
-        if (state.processingState == ProcessingState.completed) {
-          _preview?.dispose();
-          _preview = null;
-          if (mounted)
-            setState(() {
-              _previewingId = null;
-              _previewLoading = false;
-            });
-        }
+      final current = player = AudioPlayer();
+      _preview = current;
+      current.playerStateStream.listen((state) {
+        if (state.processingState != ProcessingState.completed) return;
+        if (!identical(_preview, current)) return;
+        _stopPreview();
+        _clearPreviewState();
       });
 
-      await _preview!.setUrl(url);
-      await _preview!.play();
-      if (mounted) setState(() => _previewLoading = false);
+      await current.setUrl(url);
+      if (!mounted || token != _previewToken) return;
+      unawaited(current.play());
+      setState(() => _previewLoading = false);
     } catch (e) {
       debugPrint('Preview error: $e');
-      _preview?.dispose();
-      _preview = null;
-      if (mounted) {
-        setState(() {
-          _previewingId = null;
-          _previewLoading = false;
-        });
-        Get.snackbar('Preview unavailable',
-            'Could not stream this track. Try downloading it instead.',
-            backgroundColor: AppTheme.surface,
-            colorText: Colors.white,
-            duration: const Duration(seconds: 3),
-            snackPosition: SnackPosition.BOTTOM);
-      }
+      if (player != null && identical(_preview, player)) await _stopPreview();
+      if (!mounted || token != _previewToken) return;
+      _clearPreviewState();
+      Get.snackbar('Preview unavailable',
+          'Could not stream this track. Try downloading it instead.',
+          backgroundColor: AppTheme.surface,
+          colorText: Colors.white,
+          duration: const Duration(seconds: 3),
+          snackPosition: SnackPosition.BOTTOM);
     }
   }
 
@@ -203,16 +203,16 @@ class _SearchScreenState extends State<SearchScreen> {
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 20, 16, 12),
       child: Row(children: [
-        Expanded(
+        const Expanded(
           child:
               Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Text('Search',
+            Text('Search',
                 style: TextStyle(
                     color: Colors.white,
                     fontSize: 28,
                     fontWeight: FontWeight.bold,
                     letterSpacing: -0.5)),
-            const Text('Preview & download audio',
+            Text('Preview & download audio',
                 style: TextStyle(color: Colors.white38, fontSize: 13)),
           ]),
         ),
@@ -228,7 +228,7 @@ class _SearchScreenState extends State<SearchScreen> {
                 borderRadius: BorderRadius.circular(10),
                 border: Border.all(
                     color: active > 0
-                        ? AppTheme.primary.withOpacity(0.5)
+                        ? AppTheme.primary.withValues(alpha: 0.5)
                         : Colors.white10),
               ),
               child: Row(mainAxisSize: MainAxisSize.min, children: [
@@ -375,13 +375,12 @@ class _SearchScreenState extends State<SearchScreen> {
                 borderRadius: BorderRadius.circular(14),
                 border: Border.all(
                     color: isPreviewingThis
-                        ? AppTheme.primary.withOpacity(0.5)
+                        ? AppTheme.primary.withValues(alpha: 0.5)
                         : Colors.white.withValues(alpha: 0.08)),
               ),
               child: Padding(
                 padding: const EdgeInsets.all(10),
                 child: Row(children: [
-                  // Thumbnail + preview overlay
                   Stack(children: [
                     ClipRRect(
                       borderRadius: BorderRadius.circular(8),
@@ -389,6 +388,7 @@ class _SearchScreenState extends State<SearchScreen> {
                         imageUrl: video.thumbnails.lowResUrl as String,
                         width: 56,
                         height: 56,
+                        memCacheWidth: 168,
                         fit: BoxFit.cover,
                         placeholder: (_, __) => Container(
                             width: 56, height: 56, color: Colors.white10),
@@ -494,14 +494,14 @@ class _FormatPicker extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
         decoration: BoxDecoration(
-          color: AppTheme.primary.withOpacity(0.15),
+          color: AppTheme.primary.withValues(alpha: 0.15),
           borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: AppTheme.primary.withOpacity(0.3)),
+          border: Border.all(color: AppTheme.primary.withValues(alpha: 0.3)),
         ),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          const Icon(Icons.download_rounded, color: AppTheme.primary, size: 15),
-          const SizedBox(width: 4),
-          const Text('Save',
+        child: const Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(Icons.download_rounded, color: AppTheme.primary, size: 15),
+          SizedBox(width: 4),
+          Text('Save',
               style: TextStyle(
                   color: AppTheme.primary,
                   fontSize: 12,
@@ -525,7 +525,7 @@ class _FormatPicker extends StatelessWidget {
           width: 36,
           height: 36,
           decoration: BoxDecoration(
-              color: color.withOpacity(0.15),
+              color: color.withValues(alpha: 0.15),
               borderRadius: BorderRadius.circular(8)),
           child: Center(
               child: Text(label,

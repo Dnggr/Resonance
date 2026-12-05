@@ -3,7 +3,6 @@ import 'package:hive/hive.dart';
 import 'package:uuid/uuid.dart';
 import '../../../core/models/playlist_model.dart';
 
-// Add uuid to pubspec.yaml: uuid: ^4.4.0
 class PlaylistController extends GetxController {
   late Box<PlaylistModel> _box;
   RxList<PlaylistModel> playlists = <PlaylistModel>[].obs;

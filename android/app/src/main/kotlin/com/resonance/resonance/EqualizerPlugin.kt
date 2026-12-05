@@ -154,9 +154,6 @@ class EqualizerPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
 
     private inline fun safeRelease(block: () -> Unit) {
         try { block() } catch (e: Exception) {
-            // AudioEffect.release() can throw if the audio session
-            // is already gone (e.g. app backgrounded by system).
-            // Non-fatal — null assignment below cleans up the reference.
         }
     }
 }

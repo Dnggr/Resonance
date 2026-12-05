@@ -1,4 +1,3 @@
-// lib/features/playlist/screens/playlist_screen.dart
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import '../../../core/theme/app_theme.dart';
@@ -65,7 +64,7 @@ class PlaylistScreen extends StatelessWidget {
               decoration: BoxDecoration(
                 color: AppTheme.surface,
                 borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: Colors.white.withOpacity(0.08)),
+                border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
               ),
               child: ListTile(
                 contentPadding:
@@ -74,7 +73,7 @@ class PlaylistScreen extends StatelessWidget {
                   width: 48,
                   height: 48,
                   decoration: BoxDecoration(
-                    color: AppTheme.primary.withOpacity(0.15),
+                    color: AppTheme.primary.withValues(alpha: 0.15),
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: const Icon(Icons.playlist_play_rounded,
@@ -107,11 +106,6 @@ class PlaylistScreen extends StatelessWidget {
                     return SongFile(path: path, name: name, ext: ext);
                   }).toList();
 
-                  // ── FIX: Pass 0 as startIndex, not `i` ──────────────────
-                  // `i` was the playlist's index in the ListView, NOT a song index.
-                  // We always start playlist playback from the first song (index 0).
-                  // Users can tap individual songs in PlaylistDetailScreen
-                  // to start from a specific song.
                   await playerCtrl.playFromPlaylist(allSongs, 0, pl.name);
                   Get.to(() => const NowPlayingScreen(),
                       transition: Transition.downToUp);
@@ -247,7 +241,9 @@ class PlaylistDetailScreen extends StatelessWidget {
     return Obx(() {
       final pl = plCtrl.playlists.firstWhereOrNull((p) => p.id == playlistId);
       if (pl == null) {
-        Get.back();
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (context.mounted) Navigator.of(context).maybePop();
+        });
         return const SizedBox.shrink();
       }
       return Scaffold(
@@ -290,8 +286,6 @@ class PlaylistDetailScreen extends StatelessWidget {
                         style: const TextStyle(
                             color: Colors.white30, fontSize: 11)),
                     onTap: () async {
-                      // ── FIX: Play from the tapped song's position ──────
-                      // Build the full playlist and start from song index `i`
                       final allSongs = pl.songPaths.map((p) {
                         final n = p.split('/').last.replaceAll(
                             RegExp(r'\.(mp3|flac|m4a)$', caseSensitive: false),

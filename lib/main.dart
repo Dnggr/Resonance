@@ -11,6 +11,7 @@ import 'core/models/song_metadata.dart';
 import 'core/theme/app_theme.dart';
 import 'core/services/audio_handler.dart';
 import 'core/services/metadata_service.dart';
+import 'core/services/notification_service.dart';
 import 'features/player/screens/player_screen.dart';
 import 'features/downloader/screens/search_screen.dart';
 import 'features/downloader/services/downloader_service.dart';
@@ -30,6 +31,10 @@ void main() async {
     statusBarIconBrightness: Brightness.light,
   ));
 
+  PaintingBinding.instance.imageCache
+    ..maximumSize = 200
+    ..maximumSizeBytes = 48 << 20;
+
   await Hive.initFlutter();
   Hive.registerAdapter(PlaylistModelAdapter());
   Hive.registerAdapter(DownloadRecordAdapter());
@@ -38,6 +43,12 @@ void main() async {
   await Hive.openBox<PlaylistModel>('playlists');
   await Hive.openBox<DownloadRecord>('downloads');
   await Hive.openBox<SongMetadata>('song_metadata');
+
+  try {
+    await NotificationService.init();
+  } catch (e) {
+    debugPrint('Notification init failed (non-fatal): $e');
+  }
 
   if (!Get.isRegistered<DownloaderService>()) Get.put(DownloaderService());
   if (!Get.isRegistered<PlaylistController>()) Get.put(PlaylistController());
@@ -83,22 +94,16 @@ class _AppBootstrapState extends State<AppBootstrap> {
       if (!_audioServiceInitialized) {
         _audioHandler = await AudioService.init(
           builder: () => ResonanceAudioHandler(_sharedPlayer),
-          // REMOVE 'const' because we are doing logic-based configuration
           config: const AudioServiceConfig(
             androidNotificationChannelId: 'com.resonance.audio',
             androidNotificationChannelName: 'Resonance Player',
-
-            // Fix the conflict: If stopping foreground on pause, this must be false
             androidNotificationOngoing: false,
             androidShowNotificationBadge: true,
             androidNotificationIcon: 'mipmap/ic_launcher',
-
             androidStopForegroundOnPause: false,
-
-            // COMMENT OUT or REMOVE this line if the package version doesn't support it
-            // androidNotificationClickActivatesTask: true,
-
             preloadArtwork: true,
+            artDownscaleWidth: 512,
+            artDownscaleHeight: 512,
           ),
         ).timeout(
           const Duration(seconds: 15),
@@ -107,19 +112,16 @@ class _AppBootstrapState extends State<AppBootstrap> {
 
         _audioServiceInitialized = true;
 
-        // ─── Configure audio session for music ───────────────────────────
-        // This tells Android this is a music app so the OS treats it
-        // differently from alarms/ringtones and allows background audio.
         final session = await AudioSession.instance;
         await session.configure(const AudioSessionConfiguration.music());
 
-        // ─── FIX: Request audio focus with GAIN (long-running playback) ──
-        // Requesting focus here rather than only on first play ensures
-        // Android registers this as a media app, improving notification
-        // visibility and preventing Doze from treating it as idle.
         await session.setActive(true);
       }
 
+      if (Get.isRegistered<PlayerController>() &&
+          !Get.find<PlayerController>().hasHandler) {
+        await Get.delete<PlayerController>(force: true);
+      }
       if (!Get.isRegistered<PlayerController>()) {
         Get.put(PlayerController.withHandler(_sharedPlayer, _audioHandler!));
       }
@@ -151,11 +153,11 @@ class _AppBootstrapState extends State<AppBootstrap> {
   }
 
   void _continueWithoutService() {
-    if (mounted)
-      setState(() {
-        _error = null;
-        _ready = true;
-      });
+    if (!mounted) return;
+    setState(() {
+      _error = null;
+      _ready = true;
+    });
   }
 
   @override
@@ -221,7 +223,7 @@ class _AppBootstrapState extends State<AppBootstrap> {
                       width: double.infinity,
                       padding: const EdgeInsets.all(10),
                       decoration: BoxDecoration(
-                        color: Colors.white.withOpacity(0.05),
+                        color: Colors.white.withValues(alpha: 0.05),
                         borderRadius: BorderRadius.circular(8),
                       ),
                       child: Text(_error!,
@@ -277,7 +279,7 @@ class _MainShellState extends State<MainShell> {
       bottomNavigationBar: NavigationBar(
         backgroundColor: AppTheme.surface,
         selectedIndex: _index,
-        indicatorColor: AppTheme.primary.withOpacity(0.2),
+        indicatorColor: AppTheme.primary.withValues(alpha: 0.2),
         onDestinationSelected: (i) => setState(() => _index = i),
         destinations: const [
           NavigationDestination(

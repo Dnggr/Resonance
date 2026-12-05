@@ -9,27 +9,31 @@ class NotificationService {
     const android = AndroidInitializationSettings('@mipmap/ic_launcher');
     await _plugin.initialize(const InitializationSettings(android: android));
 
-    // Create the downloads notification channel
-    await _plugin
-        .resolvePlatformSpecificImplementation<
-            AndroidFlutterLocalNotificationsPlugin>()
-        ?.createNotificationChannel(const AndroidNotificationChannel(
-          _dlChannelId,
-          _dlChannelName,
-          description: 'Music download progress',
-          importance: Importance.low,
-          playSound: false,
-          enableVibration: false,
-        ));
+    await _android?.createNotificationChannel(const AndroidNotificationChannel(
+      _dlChannelId,
+      _dlChannelName,
+      description: 'Music download progress',
+      importance: Importance.low,
+      playSound: false,
+      enableVibration: false,
+    ));
   }
 
-  /// Show or update a download-progress notification.
-  /// [id] must be unique per download (use hashCode of videoId+format).
+  static AndroidFlutterLocalNotificationsPlugin? get _android =>
+      _plugin.resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin>();
+
+  static Future<void> requestPermission() async {
+    try {
+      await _android?.requestNotificationsPermission();
+    } catch (_) {}
+  }
+
   static Future<void> showDownloadProgress({
     required int id,
     required String title,
     required String author,
-    required int percent, // 0–100, or -1 for indeterminate
+    required int percent,
   }) async {
     await _plugin.show(
       id,
@@ -55,7 +59,6 @@ class NotificationService {
     );
   }
 
-  /// Show a "download complete" notification.
   static Future<void> showDownloadDone({
     required int id,
     required String title,
@@ -65,7 +68,7 @@ class NotificationService {
       id,
       '✓ Download complete',
       '$title  [$format]',
-      NotificationDetails(
+      const NotificationDetails(
         android: AndroidNotificationDetails(
           _dlChannelId,
           _dlChannelName,
@@ -78,6 +81,5 @@ class NotificationService {
     );
   }
 
-  /// Cancel a specific notification (e.g. when user cancels download).
   static Future<void> cancel(int id) => _plugin.cancel(id);
 }

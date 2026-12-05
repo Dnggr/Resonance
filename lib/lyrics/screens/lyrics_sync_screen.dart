@@ -1,70 +1,26 @@
-// lib/features/lyrics/screens/lyrics_sync_screen.dart
-//
-// FEATURE: In-App Lyric Sync Studio ("Resonance Sync Studio")
-//
-// Workflow:
-//   1. User pastes plain-text lyrics into a text field (or fetches from lyrics.ovh).
-//   2. Taps "Start Syncing" — enters Sync Mode.
-//   3. Song plays. Each time the singer starts a line, the user taps the
-//      highlighted line row (or the big "Stamp this line" button).
-//   4. Flutter captures player.position at that exact millisecond.
-//   5. After all lines are stamped, user taps "Save .lrc".
-//   6. The app writes a standard .lrc file next to the audio file.
-//      Next time that song plays and Lyrics is opened, it loads instantly offline.
-//
-// UX extras implemented:
-//   • Rewind 5 seconds button
-//   • Currently-pending line is highlighted in bold purple
-//   • Fine-tune: after syncing, tap any line to adjust its timestamp ±100ms
-//   • Fetch plain-text lyrics from lyrics.ovh (free, no key) as a starting point
-
-// lib/features/lyrics/screens/lyrics_sync_screen.dart
-//
-// FEATURE: In-App Lyric Sync Studio ("Resonance Sync Studio")
-// ...
-
-import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:http/http.dart' as http;
-import '../../../core/theme/app_theme.dart';
-import '../../features/player/controllers/player_controller.dart'; // ← FIXED
-
-// ─── helpers ────────────────────────────────────────────────────────────────
-
-String _formatLrcTime(Duration d) {
-  final m = d.inMinutes.remainder(60).toString().padLeft(2, '0');
-  final s = d.inSeconds.remainder(60).toString().padLeft(2, '0');
-  final cs =
-      (d.inMilliseconds.remainder(1000) ~/ 10).toString().padLeft(2, '0');
-  return '[$m:$s.$cs]';
-}
+import '../../core/services/metadata_service.dart';
+import '../../core/theme/app_theme.dart';
+import '../lyrics_store.dart';
+import '../../features/player/controllers/player_controller.dart';
 
 String _buildLrcContent(List<_SyncLine> lines) {
   final buf = StringBuffer();
   for (final line in lines) {
-    if (line.timestamp != null) {
-      buf.writeln('${_formatLrcTime(line.timestamp!)}${line.text}');
+    final timestamp = line.timestamp;
+    if (timestamp != null) {
+      buf.writeln('${formatLrcTime(timestamp)}${line.text}');
     }
   }
   return buf.toString();
 }
-
-String? _lrcSavePath(String audioPath) {
-  final base = audioPath.replaceAll(
-      RegExp(r'\.(mp3|flac|m4a)$', caseSensitive: false), '');
-  return '$base.lrc';
-}
-
-// ─── data model ─────────────────────────────────────────────────────────────
 
 class _SyncLine {
   String text;
   Duration? timestamp;
   _SyncLine(this.text);
 }
-
-// ─── screen ─────────────────────────────────────────────────────────────────
 
 class LyricsSyncScreen extends StatefulWidget {
   final SongFile song;
@@ -75,16 +31,11 @@ class LyricsSyncScreen extends StatefulWidget {
 }
 
 class _LyricsSyncScreenState extends State<LyricsSyncScreen> {
-  // ── Phase ─────────────────────────────────────────────────────────────────
-  // 'input'  → user pastes lyrics
-  // 'sync'   → song plays, user taps to stamp
-  // 'review' → all stamped, user can fine-tune then save
   String _phase = 'input';
 
-  // ── State ─────────────────────────────────────────────────────────────────
   final TextEditingController _lyricsInput = TextEditingController();
   List<_SyncLine> _lines = [];
-  int _currentLineIdx = 0; // which line is next to be stamped
+  int _currentLineIdx = 0;
   bool _fetching = false;
   final ScrollController _syncScroll = ScrollController();
 
@@ -97,105 +48,84 @@ class _LyricsSyncScreenState extends State<LyricsSyncScreen> {
     super.dispose();
   }
 
-  // ── Fetch plain-text lyrics from lyrics.ovh ──────────────────────────────
+  bool get _isCurrentSong => _ctrl.currentSong?.path == widget.song.path;
+
   Future<void> _fetchLyricsFromOvh() async {
     setState(() => _fetching = true);
     try {
-      // Parse title and artist from song name or metadata
-      String title = widget.song.name;
-      String artist = 'Unknown';
-      try {
-        final svc = Get.find();
-        final m = svc.get(widget.song.path);
-        if (m?.customTitle?.isNotEmpty == true) title = m!.customTitle!;
-        if (m?.customArtist?.isNotEmpty == true) artist = m!.customArtist!;
-      } catch (_) {}
-
-      final uri = Uri.parse(
-          'https://api.lyrics.ovh/v1/${Uri.encodeComponent(artist)}/${Uri.encodeComponent(title)}');
-      final res = await http.get(uri).timeout(const Duration(seconds: 8));
-      if (res.statusCode == 200) {
-        final body = res.body;
-        // lyrics.ovh returns JSON: {"lyrics": "..."}
-        final start = body.indexOf('"lyrics"');
-        if (start >= 0) {
-          final q1 = body.indexOf('"', start + 9);
-          final q2 = body.lastIndexOf('"');
-          if (q1 >= 0 && q2 > q1) {
-            final raw = body
-                .substring(q1 + 1, q2)
-                .replaceAll('\\n', '\n')
-                .replaceAll('\\r', '')
-                .trim();
-            if (raw.isNotEmpty) {
-              setState(() => _lyricsInput.text = raw);
-              return;
-            }
-          }
-        }
+      final meta = Get.find<MetadataService>();
+      final title = meta.displayTitle(widget.song.path, widget.song.name);
+      final artist = meta.displayArtist(widget.song.path);
+      if (artist == 'Unknown Artist') {
+        _snack('Set the artist in Edit Song Info first, or paste lyrics.');
+        return;
       }
-      _snack('Lyrics not found online. Paste them manually.');
+      final lyrics = await fetchPlainLyrics(title: title, artist: artist);
+      if (!mounted) return;
+      if (lyrics == null) {
+        _snack('Lyrics not found online. Paste them manually.');
+      } else {
+        setState(() => _lyricsInput.text = lyrics);
+      }
     } catch (_) {
       _snack('Network error. Paste lyrics manually.');
     } finally {
-      setState(() => _fetching = false);
+      if (mounted) setState(() => _fetching = false);
     }
   }
 
-  // ── Start syncing ─────────────────────────────────────────────────────────
-  void _startSyncing() {
-    final raw = _lyricsInput.text.trim();
-    if (raw.isEmpty) {
-      _snack('Paste or fetch lyrics first.');
-      return;
-    }
-    final parsed = raw
+  Future<void> _startSyncing() async {
+    final parsed = _lyricsInput.text
         .split('\n')
         .map((l) => l.trim())
         .where((l) => l.isNotEmpty)
         .map((l) => _SyncLine(l))
         .toList();
     if (parsed.isEmpty) {
-      _snack('No lines found.');
+      _snack('Paste or fetch lyrics first.');
       return;
+    }
+    if (!_isCurrentSong) {
+      await _ctrl.playSongFile(widget.song);
+      if (!mounted) return;
     }
     setState(() {
       _lines = parsed;
       _currentLineIdx = 0;
       _phase = 'sync';
     });
-    // Start playing from beginning
-    _ctrl.seek(0);
-    if (!_ctrl.isPlaying.value) _ctrl.togglePlay();
+    _ctrl.seekTo(Duration.zero);
+    if (!_ctrl.player.playing) _ctrl.togglePlay();
   }
 
-  // ── Stamp current line at player.position ────────────────────────────────
   void _stampCurrentLine() {
     if (_currentLineIdx >= _lines.length) return;
-    final pos = _ctrl.position.value;
+    if (!_isCurrentSong) {
+      _snack('The song changed. Go back and start syncing again.');
+      return;
+    }
+    final pos = _ctrl.player.position;
     setState(() {
       _lines[_currentLineIdx].timestamp = pos;
       _currentLineIdx++;
+      if (_currentLineIdx >= _lines.length) _phase = 'review';
     });
-    _scrollToCurrentLine();
-    if (_currentLineIdx >= _lines.length) {
-      // All lines stamped → review phase
-      _ctrl.togglePlay(); // pause
-      setState(() => _phase = 'review');
+    if (_phase == 'review') {
+      _ctrl.pause();
+    } else {
+      _scrollToCurrentLine();
     }
   }
 
-  // ── Rewind 5 seconds ──────────────────────────────────────────────────────
   void _rewind5() {
-    final pos = _ctrl.position.value;
-    final newPos = pos.inSeconds > 5 ? pos.inSeconds - 5 : 0;
-    _ctrl.seek(newPos.toDouble());
-    // Also undo last stamp if user missed a line
+    final target = _ctrl.player.position - const Duration(seconds: 5);
+    _ctrl.seekTo(target.isNegative ? Duration.zero : target);
     if (_currentLineIdx > 0) {
       setState(() {
         _currentLineIdx--;
         _lines[_currentLineIdx].timestamp = null;
       });
+      _scrollToCurrentLine();
     }
   }
 
@@ -213,35 +143,26 @@ class _LyricsSyncScreenState extends State<LyricsSyncScreen> {
     });
   }
 
-  // ── Fine-tune: adjust timestamp by delta ms ───────────────────────────────
   void _adjustTimestamp(int lineIdx, int deltaMs) {
     final t = _lines[lineIdx].timestamp;
     if (t == null) return;
-    final newMs =
-        (t.inMilliseconds + deltaMs).clamp(0, double.maxFinite.toInt());
+    final adjusted = t + Duration(milliseconds: deltaMs);
     setState(() {
-      _lines[lineIdx].timestamp = Duration(milliseconds: newMs);
+      _lines[lineIdx].timestamp =
+          adjusted.isNegative ? Duration.zero : adjusted;
     });
   }
 
-  // ── Save .lrc file ────────────────────────────────────────────────────────
   Future<void> _saveLrc() async {
-    final stamped = _lines.where((l) => l.timestamp != null).toList();
-    if (stamped.isEmpty) {
+    if (_lines.every((l) => l.timestamp == null)) {
       _snack('No lines stamped yet.');
       return;
     }
-    final lrcContent = _buildLrcContent(_lines);
-    final savePath = _lrcSavePath(widget.song.path);
-    if (savePath == null) {
-      _snack('Cannot determine save path for this song.');
-      return;
-    }
     try {
-      await File(savePath).writeAsString(lrcContent);
-      _snack('Lyrics saved! ✓ Open Now Playing → Lyrics to see them.');
-      await Future.delayed(const Duration(milliseconds: 600));
-      if (mounted) Get.back();
+      await saveLyrics(widget.song.path, _buildLrcContent(_lines));
+      if (!mounted) return;
+      Navigator.of(context).pop();
+      _snack('Lyrics saved ✓');
     } catch (e) {
       _snack('Save failed: $e');
     }
@@ -255,8 +176,6 @@ class _LyricsSyncScreenState extends State<LyricsSyncScreen> {
         snackPosition: SnackPosition.BOTTOM);
   }
 
-  // ── Build ─────────────────────────────────────────────────────────────────
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -266,7 +185,7 @@ class _LyricsSyncScreenState extends State<LyricsSyncScreen> {
         leading: IconButton(
           icon:
               const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white),
-          onPressed: () => Get.back(),
+          onPressed: () => Navigator.of(context).pop(),
         ),
         title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           const Text('Sync Studio',
@@ -300,19 +219,16 @@ class _LyricsSyncScreenState extends State<LyricsSyncScreen> {
     );
   }
 
-  // ── Phase 1: Input ────────────────────────────────────────────────────────
-
   Widget _buildInputPhase() {
     return Padding(
       padding: const EdgeInsets.all(20),
       child: Column(children: [
-        // Instructions
         Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
-            color: AppTheme.primary.withOpacity(0.1),
+            color: AppTheme.primary.withValues(alpha: 0.1),
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: AppTheme.primary.withOpacity(0.3)),
+            border: Border.all(color: AppTheme.primary.withValues(alpha: 0.3)),
           ),
           child: const Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -334,8 +250,6 @@ class _LyricsSyncScreenState extends State<LyricsSyncScreen> {
               ]),
         ),
         const SizedBox(height: 16),
-
-        // Fetch button
         SizedBox(
           width: double.infinity,
           child: OutlinedButton.icon(
@@ -359,8 +273,6 @@ class _LyricsSyncScreenState extends State<LyricsSyncScreen> {
           ),
         ),
         const SizedBox(height: 12),
-
-        // Paste area
         Expanded(
           child: TextField(
             controller: _lyricsInput,
@@ -388,7 +300,6 @@ class _LyricsSyncScreenState extends State<LyricsSyncScreen> {
           ),
         ),
         const SizedBox(height: 16),
-
         SizedBox(
           width: double.infinity,
           child: ElevatedButton.icon(
@@ -409,11 +320,8 @@ class _LyricsSyncScreenState extends State<LyricsSyncScreen> {
     );
   }
 
-  // ── Phase 2: Sync ────────────────────────────────────────────────────────
-
   Widget _buildSyncPhase() {
     return Column(children: [
-      // Progress indicator
       Padding(
         padding: const EdgeInsets.fromLTRB(20, 14, 20, 4),
         child: Row(children: [
@@ -440,8 +348,6 @@ class _LyricsSyncScreenState extends State<LyricsSyncScreen> {
         color: AppTheme.primary,
         minHeight: 2,
       ),
-
-      // Lyric lines list
       Expanded(
         child: ListView.builder(
           controller: _syncScroll,
@@ -460,11 +366,12 @@ class _LyricsSyncScreenState extends State<LyricsSyncScreen> {
                     const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                 decoration: BoxDecoration(
                   color: isCurrent
-                      ? AppTheme.primary.withOpacity(0.18)
+                      ? AppTheme.primary.withValues(alpha: 0.18)
                       : Colors.transparent,
                   borderRadius: BorderRadius.circular(10),
                   border: isCurrent
-                      ? Border.all(color: AppTheme.primary.withOpacity(0.5))
+                      ? Border.all(
+                          color: AppTheme.primary.withValues(alpha: 0.5))
                       : null,
                 ),
                 child: Row(children: [
@@ -498,7 +405,7 @@ class _LyricsSyncScreenState extends State<LyricsSyncScreen> {
                   ),
                   if (isPast && _lines[i].timestamp != null)
                     Text(
-                      _formatLrcTime(_lines[i].timestamp!),
+                      formatLrcTime(_lines[i].timestamp!),
                       style: const TextStyle(
                           color: Colors.white24,
                           fontSize: 10,
@@ -510,13 +417,10 @@ class _LyricsSyncScreenState extends State<LyricsSyncScreen> {
           },
         ),
       ),
-
-      // Stamp button + rewind
       SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
           child: Column(children: [
-            // Big stamp button
             SizedBox(
               width: double.infinity,
               child: ElevatedButton.icon(
@@ -584,8 +488,6 @@ class _LyricsSyncScreenState extends State<LyricsSyncScreen> {
     ]);
   }
 
-  // ── Phase 3: Review & Fine-tune ──────────────────────────────────────────
-
   Widget _buildReviewPhase() {
     return Column(children: [
       Padding(
@@ -614,10 +516,9 @@ class _LyricsSyncScreenState extends State<LyricsSyncScreen> {
               decoration: BoxDecoration(
                 color: AppTheme.surface,
                 borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: Colors.white.withOpacity(0.06)),
+                border: Border.all(color: Colors.white.withValues(alpha: 0.06)),
               ),
               child: Row(children: [
-                // Line text
                 Expanded(
                   child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -630,7 +531,7 @@ class _LyricsSyncScreenState extends State<LyricsSyncScreen> {
                         const SizedBox(height: 2),
                         Text(
                           line.timestamp != null
-                              ? _formatLrcTime(line.timestamp!)
+                              ? formatLrcTime(line.timestamp!)
                               : '(not stamped)',
                           style: TextStyle(
                             color: line.timestamp != null
@@ -642,15 +543,13 @@ class _LyricsSyncScreenState extends State<LyricsSyncScreen> {
                         ),
                       ]),
                 ),
-
-                // Fine-tune controls: − 100ms / + 100ms
                 if (line.timestamp != null) ...[
                   GestureDetector(
                     onTap: () => _adjustTimestamp(i, -100),
                     child: Container(
                       padding: const EdgeInsets.all(6),
                       decoration: BoxDecoration(
-                        color: Colors.white.withOpacity(0.07),
+                        color: Colors.white.withValues(alpha: 0.07),
                         borderRadius: BorderRadius.circular(6),
                       ),
                       child: const Icon(Icons.remove_rounded,
@@ -666,7 +565,7 @@ class _LyricsSyncScreenState extends State<LyricsSyncScreen> {
                     child: Container(
                       padding: const EdgeInsets.all(6),
                       decoration: BoxDecoration(
-                        color: Colors.white.withOpacity(0.07),
+                        color: Colors.white.withValues(alpha: 0.07),
                         borderRadius: BorderRadius.circular(6),
                       ),
                       child: const Icon(Icons.add_rounded,

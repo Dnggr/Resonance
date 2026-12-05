@@ -1,11 +1,10 @@
-// Singleton service to get / set user-editable metadata for any song path.
-
 import 'package:get/get.dart';
 import 'package:hive/hive.dart';
 import '../models/song_metadata.dart';
 
 class MetadataService extends GetxController {
   late Box<SongMetadata> _box;
+  final RxInt revision = 0.obs;
 
   @override
   void onInit() {
@@ -13,30 +12,34 @@ class MetadataService extends GetxController {
     _box = Hive.box<SongMetadata>('song_metadata');
   }
 
-  SongMetadata? get(String filePath) => _box.get(filePath);
+  SongMetadata? get(String filePath) {
+    revision.value;
+    return _box.get(filePath);
+  }
 
   Future<void> save(SongMetadata meta) async {
     await _box.put(meta.filePath, meta);
+    revision.value++;
   }
 
-  /// Returns the display title (custom first, then filename stem).
-  String displayTitle(String filePath, String fallbackName) {
-    return _box.get(filePath)?.customTitle?.trim().isNotEmpty == true
-        ? _box.get(filePath)!.customTitle!
-        : fallbackName;
+  Future<void> delete(String filePath) async {
+    await _box.delete(filePath);
+    revision.value++;
   }
 
-  String displayArtist(String filePath) {
-    return _box.get(filePath)?.customArtist?.trim().isNotEmpty == true
-        ? _box.get(filePath)!.customArtist!
-        : 'Unknown Artist';
+  String? _clean(String? value) {
+    final trimmed = value?.trim();
+    return trimmed == null || trimmed.isEmpty ? null : trimmed;
   }
 
-  String displayAlbum(String filePath) {
-    return _box.get(filePath)?.customAlbum?.trim().isNotEmpty == true
-        ? _box.get(filePath)!.customAlbum!
-        : 'Unknown Album';
-  }
+  String displayTitle(String filePath, String fallbackName) =>
+      _clean(get(filePath)?.customTitle) ?? fallbackName;
 
-  String? artImagePath(String filePath) => _box.get(filePath)?.artImagePath;
+  String displayArtist(String filePath) =>
+      _clean(get(filePath)?.customArtist) ?? 'Unknown Artist';
+
+  String displayAlbum(String filePath) =>
+      _clean(get(filePath)?.customAlbum) ?? 'Unknown Album';
+
+  String? artImagePath(String filePath) => get(filePath)?.artImagePath;
 }

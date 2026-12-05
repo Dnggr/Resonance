@@ -1,21 +1,3 @@
-// lib/features/player/screens/player_screen.dart
-//
-// FIX LOG (this session):
-//  [FIX-SEARCH-AUTOCOMPLETE] When a suggestion is tapped, the song list is
-//    filtered to show songs matching that suggestion AND the list scrolls to
-//    show the best match at the top. Tapping the song then plays it from the
-//    full library queue (fixed in player_controller.dart).
-//
-//  [FIX-SEARCH-PLAY] Tapping a song from filtered results now populates the
-//    queue from the FULL library (not just the filtered subset). The song
-//    selected is still the one that starts playing. Queue starts there.
-//
-//  [FIX-FORMAT-ICON] Removed aac/wav icon cases — only mp3, m4a, flac shown.
-//
-//  [UX-1] _MiniPlayer seek slider drag-value fix (unchanged from prev version).
-//  [BUG-6] artPath/existsSync outside Obx (unchanged from prev version).
-//  [UX-2] _removeSuggestions() before navigate (unchanged from prev version).
-
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
@@ -48,14 +30,6 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _suggestionOverlay = null;
   }
 
-  // ─── FIX-SEARCH-AUTOCOMPLETE ────────────────────────────────────────────────
-  // When a suggestion is tapped:
-  //   1. The text field is updated to the selected suggestion text.
-  //   2. The song list is filtered to show matching songs.
-  //   3. The overlay is removed so the user sees the filtered results.
-  //   4. The user then taps the specific song they want.
-  // This fixes the bug where tapping a suggestion would dismiss the overlay
-  // but not show any results (the list stayed unfiltered or empty).
   void _showSuggestions(
       BuildContext context, PlayerController ctrl, List<String> suggestions) {
     _removeSuggestions();
@@ -74,7 +48,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
               decoration: BoxDecoration(
                 color: const Color(0xFF1E1E3A),
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: AppTheme.primary.withOpacity(0.3)),
+                border:
+                    Border.all(color: AppTheme.primary.withValues(alpha: 0.3)),
                 boxShadow: const [
                   BoxShadow(
                       color: Colors.black45,
@@ -87,17 +62,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 children: suggestions
                     .map((s) => InkWell(
                           onTap: () {
-                            // FIX: Update text field AND filter songs, THEN
-                            // remove overlay so user sees the filtered list.
                             _searchCtrl.text = s;
-                            // Move cursor to end
                             _searchCtrl.selection = TextSelection.fromPosition(
                                 TextPosition(offset: s.length));
                             ctrl.filterSongs(s);
                             _removeSuggestions();
-                            // Don't navigate — let user tap the specific song
-                            // from the now-filtered list. This matches how
-                            // Spotify's search works.
                           },
                           child: Padding(
                             padding: const EdgeInsets.symmetric(
@@ -279,22 +248,16 @@ class _PlayerScreenState extends State<PlayerScreen> {
         itemBuilder: (_, i) {
           final song = ctrl.filteredSongs[i];
 
-          // ─── BUG-6: existsSync() OUTSIDE Obx ────────────────────────────
-          final artPath = _artPath(song.path);
-          final hasArt = artPath != null && File(artPath).existsSync();
-
           return RepaintBoundary(
             child: Obx(() {
+              final artPath = _artPath(song.path);
+              final hasArt = artPath != null && File(artPath).existsSync();
               final isCurrent = ctrl.isCurrentSong(song.path);
 
               return InkWell(
                 onTap: () async {
-                  // ─── FIX UX-2 + FIX-SEARCH-PLAY ────────────────────────
-                  // Remove overlay before navigating.
-                  // playSong(i) now queues ALL library songs starting at
-                  // the selected one (see player_controller.dart).
                   _removeSuggestions();
-                  await ctrl.playSong(i);
+                  await ctrl.playSongFile(song);
                   Get.to(() => const NowPlayingScreen(),
                       transition: Transition.downToUp);
                 },
@@ -304,11 +267,12 @@ class _PlayerScreenState extends State<PlayerScreen> {
                       const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                   decoration: BoxDecoration(
                     color: isCurrent
-                        ? AppTheme.primary.withOpacity(0.07)
+                        ? AppTheme.primary.withValues(alpha: 0.07)
                         : Colors.transparent,
                     border: Border(
                       bottom: BorderSide(
-                          color: Colors.white.withOpacity(0.05), width: 0.5),
+                          color: Colors.white.withValues(alpha: 0.05),
+                          width: 0.5),
                     ),
                   ),
                   child: Row(children: [
@@ -317,12 +281,13 @@ class _PlayerScreenState extends State<PlayerScreen> {
                       height: 44,
                       decoration: BoxDecoration(
                         color: isCurrent
-                            ? AppTheme.primary.withOpacity(0.2)
-                            : Colors.white.withOpacity(0.07),
+                            ? AppTheme.primary.withValues(alpha: 0.2)
+                            : Colors.white.withValues(alpha: 0.07),
                         borderRadius: BorderRadius.circular(10),
                         image: hasArt
                             ? DecorationImage(
-                                image: FileImage(File(artPath!)),
+                                image: ResizeImage(FileImage(File(artPath)),
+                                    width: 132),
                                 fit: BoxFit.cover)
                             : null,
                       ),
@@ -465,7 +430,6 @@ class _PlayerScreenState extends State<PlayerScreen> {
     );
   }
 
-  // FIX: Removed aac/wav — only mp3, m4a, flac are supported
   IconData _iconForExt(String ext) {
     return switch (ext.toLowerCase()) {
       'mp3' => Icons.music_note_rounded,
@@ -476,10 +440,6 @@ class _PlayerScreenState extends State<PlayerScreen> {
   }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Mini player — StatefulWidget with drag-value local state (UX-1)
-// ─────────────────────────────────────────────────────────────────────────────
-
 class _MiniPlayer extends StatefulWidget {
   final PlayerController ctrl;
   const _MiniPlayer({required this.ctrl});
@@ -489,16 +449,12 @@ class _MiniPlayer extends StatefulWidget {
 }
 
 class _MiniPlayerState extends State<_MiniPlayer> {
-  double? _dragValue;
-
   @override
   Widget build(BuildContext context) {
     return Obx(() {
       final ctrl = widget.ctrl;
       if (ctrl.currentSong == null) return const SizedBox.shrink();
       final song = ctrl.currentSong!;
-      final dur = ctrl.duration.value.inSeconds.toDouble();
-      final pos = _dragValue ?? ctrl.position.value.inSeconds.toDouble();
 
       String displayTitle = song.name;
       String displayArtist = '';
@@ -521,7 +477,7 @@ class _MiniPlayerState extends State<_MiniPlayer> {
           decoration: BoxDecoration(
             color: AppTheme.surface,
             borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: AppTheme.primary.withOpacity(0.3)),
+            border: Border.all(color: AppTheme.primary.withValues(alpha: 0.3)),
           ),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             Row(children: [
@@ -529,11 +485,13 @@ class _MiniPlayerState extends State<_MiniPlayer> {
                 width: 38,
                 height: 38,
                 decoration: BoxDecoration(
-                    color: AppTheme.primary.withOpacity(0.2),
+                    color: AppTheme.primary.withValues(alpha: 0.2),
                     borderRadius: BorderRadius.circular(8),
                     image: hasArt
                         ? DecorationImage(
-                            image: FileImage(File(artPath!)), fit: BoxFit.cover)
+                            image: ResizeImage(FileImage(File(artPath)),
+                                width: 114),
+                            fit: BoxFit.cover)
                         : null),
                 child: hasArt
                     ? null
@@ -594,30 +552,52 @@ class _MiniPlayerState extends State<_MiniPlayer> {
                   padding: EdgeInsets.zero),
             ]),
             const SizedBox(height: 6),
-            SliderTheme(
-              data: SliderTheme.of(context).copyWith(
-                trackHeight: 2,
-                thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 4),
-                overlayShape: SliderComponentShape.noOverlay,
-                activeTrackColor: AppTheme.primary,
-                inactiveTrackColor: Colors.white12,
-                thumbColor: AppTheme.primary,
-              ),
-              child: Slider(
-                value: pos.clamp(0, dur <= 0 ? 1 : dur),
-                max: dur <= 0 ? 1 : dur,
-                onChangeStart: (v) => setState(() => _dragValue = v),
-                onChanged:
-                    dur > 0 ? (v) => setState(() => _dragValue = v) : null,
-                onChangeEnd: (v) {
-                  ctrl.seek(v);
-                  setState(() => _dragValue = null);
-                },
-              ),
-            ),
+            _MiniSeekBar(ctrl: ctrl),
           ]),
         ),
       );
     });
+  }
+}
+
+class _MiniSeekBar extends StatefulWidget {
+  final PlayerController ctrl;
+  const _MiniSeekBar({required this.ctrl});
+
+  @override
+  State<_MiniSeekBar> createState() => _MiniSeekBarState();
+}
+
+class _MiniSeekBarState extends State<_MiniSeekBar> {
+  double? _dragValue;
+
+  @override
+  Widget build(BuildContext context) {
+    return SliderTheme(
+      data: SliderTheme.of(context).copyWith(
+        trackHeight: 2,
+        thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 4),
+        overlayShape: SliderComponentShape.noOverlay,
+        activeTrackColor: AppTheme.primary,
+        inactiveTrackColor: Colors.white12,
+        thumbColor: AppTheme.primary,
+      ),
+      child: Obx(() {
+        final ctrl = widget.ctrl;
+        final dur = ctrl.duration.value.inSeconds.toDouble();
+        final max = dur <= 0 ? 1.0 : dur;
+        final pos = _dragValue ?? ctrl.position.value.inSeconds.toDouble();
+        return Slider(
+          value: pos.clamp(0, max),
+          max: max,
+          onChangeStart: (v) => setState(() => _dragValue = v),
+          onChanged: dur > 0 ? (v) => setState(() => _dragValue = v) : null,
+          onChangeEnd: (v) {
+            ctrl.seek(v);
+            setState(() => _dragValue = null);
+          },
+        );
+      }),
+    );
   }
 }
