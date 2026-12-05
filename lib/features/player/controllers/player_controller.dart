@@ -5,6 +5,7 @@ import 'package:audio_service/audio_service.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:hive/hive.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -12,6 +13,8 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/services/audio_handler.dart';
 import '../../../core/services/metadata_service.dart';
 import '../../equalizer/controllers/equalizer_controller.dart';
+import '../../playlist/controllers/playlist_controller.dart';
+import '../../../core/utils/audio_files.dart';
 
 class SongFile {
   final String path;
@@ -73,6 +76,15 @@ class PlayerController extends GetxController {
   Timer? _searchDebounce;
   int _playToken = 0;
 
+  Duration? _pendingStart;
+  DateTime _lastSessionSave = DateTime.now();
+  Timer? _sleepTimer;
+  final Rxn<DateTime> sleepAt = Rxn<DateTime>();
+  final RxBool sleepAfterTrack = false.obs;
+
+  Box<dynamic>? get _settings =>
+      Hive.isBoxOpen('settings') ? Hive.box<dynamic>('settings') : null;
+
   MetadataService? get _meta =>
       Get.isRegistered<MetadataService>() ? Get.find<MetadataService>() : null;
 
@@ -81,23 +93,132 @@ class PlayerController extends GetxController {
     super.onInit();
     _subscriptions.addAll([
       player.positionStream.listen((p) {
+        if (_pendingStart != null) return;
         final now = DateTime.now();
         if (now.difference(_lastPositionUpdate).inMilliseconds >= 250) {
           position.value = p;
           _lastPositionUpdate = now;
         }
+        if (now.difference(_lastSessionSave).inSeconds >= 15) _saveSession();
       }),
       player.durationStream.listen((d) => duration.value = d ?? Duration.zero),
-      player.playingStream.listen((p) => isPlaying.value = p),
+      player.playingStream.listen((p) {
+        isPlaying.value = p;
+        if (!p) _saveSession();
+      }),
       player.processingStateStream.listen((s) {
         if (s == ProcessingState.completed) _onTrackComplete();
       }),
     ]);
 
-    loadSongs();
-    _lifecycle = AppLifecycleListener(onResume: () {
-      if (!isLoading.value) refreshLibrary();
+    loadSongs().then((_) => _restoreSession());
+    _lifecycle = AppLifecycleListener(
+      onResume: () {
+        if (!isLoading.value) refreshLibrary();
+      },
+      onPause: _saveSession,
+    );
+  }
+
+  void _saveQueue() {
+    _settings?.put('session.queue', queue.map((s) => s.path).toList());
+    _settings?.put('session.source', queueSource.value);
+  }
+
+  void _saveSession() {
+    final song = currentSong;
+    if (song == null) return;
+    _lastSessionSave = DateTime.now();
+    final pos = _pendingStart ?? player.position;
+    _settings?.put('session.state', {
+      'path': song.path,
+      'positionMs': pos.inMilliseconds,
+      'durationMs': duration.value.inMilliseconds,
+      'loop': loopMode.value.index,
+      'shuffle': shuffleEnabled.value,
     });
+  }
+
+  Future<void> _restoreSession() async {
+    try {
+      final settings = _settings;
+      final state = settings?.get('session.state');
+      final paths = settings?.get('session.queue');
+      if (state is! Map || paths is! List) return;
+      if (queue.isNotEmpty) return;
+
+      final byPath = {for (final s in songs) s.path: s};
+      final restored = <SongFile>[];
+      for (final path in paths.whereType<String>()) {
+        final known = byPath[path];
+        if (known != null) {
+          restored.add(known);
+        } else if (await File(path).exists()) {
+          restored.add(SongFile(
+            path: path,
+            name: stripAudioExt(path.split('/').last),
+            ext: audioExtOf(path) ?? '',
+          ));
+        }
+      }
+      if (queue.isNotEmpty) return;
+      final index = restored.indexWhere((s) => s.path == state['path']);
+      if (index < 0) return;
+
+      int number(String key) {
+        final value = state[key];
+        return value is int ? value : 0;
+      }
+
+      final source = settings?.get('session.source');
+      queue.assignAll(restored);
+      queueSource.value = source is String ? source : 'Library';
+      loopMode.value =
+          LoopMode.values[number('loop').clamp(0, LoopMode.values.length - 1)];
+      shuffleEnabled.value = state['shuffle'] == true;
+      queueIndex.value = index;
+      _buildShuffleOrder(index);
+
+      final total = Duration(milliseconds: number('durationMs'));
+      var start = Duration(milliseconds: number('positionMs'));
+      if (total > Duration.zero &&
+          start >= total - const Duration(seconds: 2)) {
+        start = Duration.zero;
+      }
+      _pendingStart = start;
+      duration.value = total;
+      position.value = start;
+    } catch (e) {
+      debugPrint('Session restore failed (non-fatal): $e');
+    }
+  }
+
+  void setSleepTimer(Duration? after) {
+    _sleepTimer?.cancel();
+    _sleepTimer = null;
+    sleepAfterTrack.value = false;
+    if (after == null) {
+      sleepAt.value = null;
+      return;
+    }
+    sleepAt.value = DateTime.now().add(after);
+    _sleepTimer = Timer(after, () {
+      sleepAt.value = null;
+      player.pause();
+    });
+  }
+
+  void setSleepAfterTrack() {
+    setSleepTimer(null);
+    sleepAfterTrack.value = true;
+  }
+
+  bool get sleepTimerActive => sleepAt.value != null || sleepAfterTrack.value;
+
+  void shuffleAll() {
+    if (songs.isEmpty) return;
+    shuffleEnabled.value = true;
+    playSongFile(songs[_random.nextInt(songs.length)]);
   }
 
   Future<List<SongFile>> _scanLibrary() async {
@@ -133,6 +254,9 @@ class PlayerController extends GetxController {
       }
       songs.assignAll(scanned);
       _applyFilter();
+      if (Get.isRegistered<PlaylistController>()) {
+        Get.find<PlaylistController>().pruneMissingSongs();
+      }
     } catch (e) {
       debugPrint('Library refresh error (non-fatal): $e');
     }
@@ -186,6 +310,7 @@ class PlayerController extends GetxController {
     queueSource.value = 'Library';
     queueIndex.value = start;
     _buildShuffleOrder(start);
+    _saveQueue();
     await _playCurrentQueueItem();
   }
 
@@ -197,6 +322,7 @@ class PlayerController extends GetxController {
     queueSource.value = playlistName;
     queueIndex.value = safeStart;
     _buildShuffleOrder(safeStart);
+    _saveQueue();
     await _playCurrentQueueItem();
   }
 
@@ -234,6 +360,7 @@ class PlayerController extends GetxController {
     queue.assignAll(newQueue);
     queueIndex.value =
         currentPath == null ? -1 : indexOfPath[currentPath] ?? -1;
+    _saveQueue();
   }
 
   void addToPlayNext(SongFile song) {
@@ -242,6 +369,7 @@ class PlayerController extends GetxController {
       queueSource.value = 'Library';
       queueIndex.value = 0;
       _buildShuffleOrder(0);
+      _saveQueue();
       _playCurrentQueueItem();
       return;
     }
@@ -290,25 +418,28 @@ class PlayerController extends GetxController {
     );
   }
 
-  Future<void> _playCurrentQueueItem() async {
+  Future<void> _playCurrentQueueItem({Duration? startAt}) async {
     final song = currentSong;
     if (song == null) return;
     final token = ++_playToken;
+    _pendingStart = null;
 
     await _eqInitSub?.cancel();
     _eqInitSub = null;
-    position.value = Duration.zero;
+    position.value = startAt ?? Duration.zero;
 
     try {
       final handler = _handler;
       if (handler != null) {
-        await handler.playFile(song.path, _mediaItemFor(song));
+        await handler.playFile(song.path, _mediaItemFor(song),
+            startAt: startAt);
       } else {
-        await player.setFilePath(song.path);
+        await player.setFilePath(song.path, initialPosition: startAt);
         unawaited(player.play());
       }
       if (token != _playToken) return;
       error.value = '';
+      _saveSession();
       _scheduleEqInit();
     } on PlayerInterruptedException {
       return;
@@ -366,7 +497,10 @@ class PlayerController extends GetxController {
     if (shuffleEnabled.value && _shuffleOrder.isEmpty) {
       _buildShuffleOrder(queueIndex.value);
     }
-    if (loopMode.value == LoopMode.one) {
+    if (sleepAfterTrack.value) {
+      sleepAfterTrack.value = false;
+      _stopAtEndOfQueue();
+    } else if (loopMode.value == LoopMode.one) {
       player.seek(Duration.zero);
       unawaited(player.play());
     } else if (loopMode.value == LoopMode.all || _hasNextInOrder) {
@@ -441,6 +575,11 @@ class PlayerController extends GetxController {
   void pause() => player.pause();
 
   void togglePlay() {
+    final pending = _pendingStart;
+    if (pending != null) {
+      _playCurrentQueueItem(startAt: pending);
+      return;
+    }
     if (player.playing) {
       player.pause();
     } else {
@@ -453,6 +592,10 @@ class PlayerController extends GetxController {
 
   void seekTo(Duration target) {
     position.value = target;
+    if (_pendingStart != null) {
+      _pendingStart = target;
+      return;
+    }
     player.seek(target);
   }
 
@@ -462,6 +605,7 @@ class PlayerController extends GetxController {
       LoopMode.all => LoopMode.one,
       LoopMode.one => LoopMode.none,
     };
+    _saveSession();
   }
 
   void toggleShuffle() {
@@ -469,6 +613,7 @@ class PlayerController extends GetxController {
     if (shuffleEnabled.value) {
       _buildShuffleOrder(queueIndex.value);
     }
+    _saveSession();
   }
 
   void _buildShuffleOrder(int currentIdx) {
@@ -547,6 +692,7 @@ class PlayerController extends GetxController {
     }
     _eqInitSub?.cancel();
     _lifecycle?.dispose();
+    _sleepTimer?.cancel();
     _searchDebounce?.cancel();
     if (_handler == null) player.dispose();
     super.onClose();
@@ -555,7 +701,6 @@ class PlayerController extends GetxController {
 
 List<List<String>> _scanDirsIsolate(List<String> dirPaths) {
   final results = <List<String>>[];
-  const supportedExts = {'.mp3', '.flac', '.m4a'};
   for (final dirPath in dirPaths) {
     final dir = Directory(dirPath);
     if (!dir.existsSync()) continue;
@@ -563,15 +708,10 @@ List<List<String>> _scanDirsIsolate(List<String> dirPaths) {
       for (final entity in dir.listSync(recursive: true)) {
         if (entity is! File) continue;
         if (entity.lengthSync() < 1024) continue;
-        final lower = entity.path.toLowerCase();
-        for (final ext in supportedExts) {
-          if (lower.endsWith(ext)) {
-            final name = entity.path.split('/').last.replaceAll(
-                RegExp(r'\.(mp3|flac|m4a)$', caseSensitive: false), '');
-            results.add([name, entity.path, ext.replaceFirst('.', '')]);
-            break;
-          }
-        }
+        final ext = audioExtOf(entity.path);
+        if (ext == null) continue;
+        results.add(
+            [stripAudioExt(entity.path.split('/').last), entity.path, ext]);
       }
     } catch (_) {}
   }

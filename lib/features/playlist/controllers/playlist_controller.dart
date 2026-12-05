@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:get/get.dart';
 import 'package:hive/hive.dart';
 import 'package:uuid/uuid.dart';
@@ -12,6 +13,36 @@ class PlaylistController extends GetxController {
     super.onInit();
     _box = Hive.box<PlaylistModel>('playlists');
     playlists.assignAll(_box.values.toList());
+    pruneMissingSongs();
+  }
+
+  Future<void> pruneMissingSongs() async {
+    var changed = false;
+    for (final pl in _box.values.toList()) {
+      final missing = <String>[];
+      for (final path in pl.songPaths) {
+        final file = File(path);
+        if (!await file.exists() && await file.parent.exists()) {
+          missing.add(path);
+        }
+      }
+      if (missing.isEmpty) continue;
+      pl.songPaths.removeWhere(missing.contains);
+      await pl.save();
+      changed = true;
+    }
+    if (changed) playlists.assignAll(_box.values.toList());
+  }
+
+  void removeSongEverywhere(String songPath) {
+    var changed = false;
+    for (final pl in _box.values) {
+      if (pl.songPaths.remove(songPath)) {
+        pl.save();
+        changed = true;
+      }
+    }
+    if (changed) playlists.assignAll(_box.values.toList());
   }
 
   void createPlaylist(String name) {

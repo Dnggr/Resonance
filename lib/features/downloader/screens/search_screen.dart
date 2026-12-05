@@ -509,9 +509,10 @@ class _FormatPicker extends StatelessWidget {
         ]),
       ),
       itemBuilder: (_) => [
-        _item(DownloadFormat.mp3, 'MP3', 'Universal', Colors.greenAccent),
-        _item(DownloadFormat.m4a, 'M4A', 'High quality AAC', Colors.blueAccent),
-        _item(DownloadFormat.flac, 'FLAC', 'Lossless', Colors.purpleAccent),
+        _item(DownloadFormat.m4a, 'M4A', 'AAC · plays everywhere',
+            Colors.blueAccent),
+        _item(DownloadFormat.opus, 'OPUS', 'Best quality · WebM audio',
+            Colors.greenAccent),
       ],
     );
   }

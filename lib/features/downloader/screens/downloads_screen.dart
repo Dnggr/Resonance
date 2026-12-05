@@ -227,7 +227,7 @@ class _ActiveTile extends StatelessWidget {
               if (isError)
                 _actionBtn('Retry', AppTheme.accent, () => svc.retryTask(task),
                     borderColor: AppTheme.accent),
-              if (isError || isPaused || isActive) ...[
+              ...[
                 const SizedBox(width: 6),
                 GestureDetector(
                   onTap: () => svc.cancelTask(task),

@@ -56,9 +56,10 @@ class ResonanceAudioHandler extends BaseAudioHandler
     ));
   }
 
-  Future<void> playFile(String path, MediaItem item) async {
+  Future<void> playFile(String path, MediaItem item,
+      {Duration? startAt}) async {
     mediaItem.add(item);
-    final duration = await player.setFilePath(path);
+    final duration = await player.setFilePath(path, initialPosition: startAt);
     if (duration != null && mediaItem.value?.id == item.id) {
       mediaItem.add(item.copyWith(duration: duration));
     }
@@ -131,7 +132,7 @@ class ResonanceAudioHandler extends BaseAudioHandler
 
   @override
   Future<void> onTaskRemoved() async {
-    await stop();
+    if (!player.playing) await stop();
     return super.onTaskRemoved();
   }
 }

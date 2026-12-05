@@ -7,14 +7,16 @@ import 'package:path_provider/path_provider.dart';
 import 'package:youtube_explode_dart/youtube_explode_dart.dart';
 import '../../../core/models/download_record.dart';
 import '../../../core/models/song_metadata.dart';
+import '../../../core/utils/audio_files.dart';
 import '../../../core/utils/media_scanner.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/services/metadata_service.dart';
 import '../../../core/services/notification_service.dart';
 import '../../../lyrics/lyrics_store.dart';
 import '../../player/controllers/player_controller.dart';
+import '../../playlist/controllers/playlist_controller.dart';
 
-enum DownloadFormat { mp3, m4a, flac }
+enum DownloadFormat { m4a, opus }
 
 enum DownloadStatus { queued, connecting, downloading, paused, done, error }
 
@@ -31,8 +33,13 @@ class DownloadTask {
   Rx<DownloadStatus> status = DownloadStatus.queued.obs;
   String? filePath;
   String? errorMessage;
+  String? savedAs;
+  String? _partPath;
+  int? _resumeTag;
+  int? _resumeTotal;
   bool _pauseRequested = false;
   bool _cancelled = false;
+  bool _running = false;
 
   DownloadTask({
     required this.videoId,
@@ -42,7 +49,7 @@ class DownloadTask {
     required this.format,
   });
 
-  String get formatLabel => format.name.toUpperCase();
+  String get formatLabel => savedAs ?? format.name.toUpperCase();
   void requestPause() => _pauseRequested = true;
   bool get pauseRequested => _pauseRequested;
   void clearPauseRequest() => _pauseRequested = false;
@@ -65,6 +72,18 @@ class DownloaderService extends GetxController {
     super.onInit();
     _historyBox = Hive.box<DownloadRecord>('downloads');
     downloadHistory.assignAll(_historyBox.values.toList().reversed.toList());
+    _removeLeftoverParts();
+  }
+
+  Future<void> _removeLeftoverParts() async {
+    try {
+      final dir = await _getMusicDir();
+      await for (final entity in dir.list()) {
+        if (entity is File && entity.path.endsWith('.part')) {
+          await _deleteQuietly(entity);
+        }
+      }
+    } catch (_) {}
   }
 
   YoutubeExplode _freshYt() => YoutubeExplode();
@@ -155,34 +174,51 @@ class DownloaderService extends GetxController {
     );
     activeDownloads.add(task);
     await NotificationService.requestPermission();
-    _processDownload(task);
+    _pump();
+  }
+
+  static const _maxParallel = 2;
+
+  void _pump() {
+    var running = activeDownloads.where((t) => t._running).length;
+    for (final task in activeDownloads.toList()) {
+      if (running >= _maxParallel) break;
+      if (task._running || task.status.value != DownloadStatus.queued) continue;
+      task._running = true;
+      running++;
+      _processDownload(task).whenComplete(() {
+        task._running = false;
+        _pump();
+      });
+    }
   }
 
   int _notifId(DownloadTask task) =>
-      (task.videoId + task.formatLabel).hashCode.abs() % 100000;
+      (task.videoId + task.format.name).hashCode.abs() % 100000;
 
   Future<void> _processDownload(DownloadTask task) async {
     task.clearPauseRequest();
     final notifId = _notifId(task);
-    File? file;
+    File? part;
     IOSink? sink;
     YoutubeExplode? yt;
+    YoutubeHttpClient? httpClient;
+    AudioOnlyStreamInfo? streamInfo;
+    int downloaded = 0;
 
     try {
       task.status.value = DownloadStatus.connecting;
       task.statusLabel.value = 'Fetching stream info...';
 
       final saveDir = await _getMusicDir();
-      final filePath =
-          '${saveDir.path}/${_sanitize(task.title)}.${_extFor(task.format)}';
-      task.filePath = filePath;
 
       StreamManifest? manifest;
       for (final client in _manifestClients) {
         if (task.cancelled) return;
         try {
           yt?.close();
-          yt = _freshYt();
+          httpClient = YoutubeHttpClient();
+          yt = YoutubeExplode(httpClient);
           manifest = await yt.videos.streams
               .getManifest(task.videoId, ytClients: [client]);
           if (manifest.audioOnly.isNotEmpty) break;
@@ -199,23 +235,55 @@ class DownloaderService extends GetxController {
       if (task.cancelled) return;
 
       final audio = manifest.audioOnly;
-      final mp4 = audio.where((s) => s.container == StreamContainer.mp4);
-      final streamInfo = task.format == DownloadFormat.m4a && mp4.isNotEmpty
-          ? mp4.withHighestBitrate()
-          : audio.withHighestBitrate();
+      final resumable = task._resumeTag == null
+          ? null
+          : audio.firstWhereOrNull((s) =>
+              s.tag == task._resumeTag &&
+              s.size.totalBytes == task._resumeTotal);
+      if (resumable != null) {
+        streamInfo = resumable;
+      } else {
+        final wanted = task.format == DownloadFormat.m4a
+            ? StreamContainer.mp4
+            : StreamContainer.webM;
+        final matching = audio.where((s) => s.container == wanted);
+        streamInfo = matching.isNotEmpty
+            ? matching.withHighestBitrate()
+            : audio.withHighestBitrate();
+      }
       final totalBytes = streamInfo.size.totalBytes;
+      final isMp4 = streamInfo.container == StreamContainer.mp4;
+      task.savedAs = isMp4 ? 'M4A' : 'OPUS';
+
+      final filePath =
+          '${saveDir.path}/${_sanitize(task.title)}.${isMp4 ? 'm4a' : 'weba'}';
+      task.filePath = filePath;
+      part = File('$filePath.part');
+      task._partPath = part.path;
+
+      var start = 0;
+      if (resumable != null &&
+          streamInfo.fragments.isEmpty &&
+          await part.exists()) {
+        final existing = await part.length();
+        if (existing > 0 && existing < totalBytes) start = existing;
+      }
+      task._resumeTag = null;
+      task._resumeTotal = null;
 
       task.status.value = DownloadStatus.downloading;
-      task.statusLabel.value = 'Downloading...';
+      task.statusLabel.value = start > 0 ? 'Resuming...' : 'Downloading...';
 
-      file = File(filePath);
-      sink = file.openWrite();
+      sink = part.openWrite(mode: start > 0 ? FileMode.append : FileMode.write);
 
-      int downloaded = 0;
-      int lastBytes = 0;
+      downloaded = start;
+      int lastBytes = downloaded;
       DateTime lastTime = DateTime.now();
 
-      await for (final chunk in yt!.videos.streams.get(streamInfo)) {
+      final chunks = httpClient!.getStream(streamInfo,
+          start: start, streamClient: yt!.videos.streams);
+
+      await for (final chunk in chunks) {
         if (task.pauseRequested && !task.cancelled) {
           task.status.value = DownloadStatus.paused;
           task.statusLabel.value =
@@ -260,21 +328,47 @@ class DownloaderService extends GetxController {
       sink = null;
 
       if (task.cancelled) {
-        await _deleteQuietly(file);
+        await _deleteQuietly(part);
         NotificationService.cancel(notifId);
         return;
       }
+      if (totalBytes > 0 && downloaded < totalBytes) {
+        throw const HttpException('Connection closed before the file finished');
+      }
+
+      final file = File(filePath);
+      await _deleteQuietly(file);
+      await part.rename(filePath);
+      task._partPath = null;
 
       await _completeTask(task, filePath, notifId);
     } catch (e) {
       try {
+        await sink?.flush();
         await sink?.close();
       } catch (_) {}
-      if (file != null) await _deleteQuietly(file);
       NotificationService.cancel(notifId);
-      if (task.cancelled) return;
+      if (task.cancelled) {
+        if (part != null) await _deleteQuietly(part);
+        return;
+      }
       final msg = e.toString();
       debugPrint('Download error: $msg');
+
+      final info = streamInfo;
+      final total = info?.size.totalBytes ?? 0;
+      if (info != null &&
+          part != null &&
+          info.fragments.isEmpty &&
+          downloaded > 0 &&
+          downloaded < total) {
+        task._resumeTag = info.tag;
+        task._resumeTotal = total;
+        _fail(task,
+            'Connection lost at ${(downloaded / total * 100).toStringAsFixed(0)}% · Retry to resume');
+        return;
+      }
+      if (part != null) await _deleteQuietly(part);
       _fail(task, msg.length > 100 ? '${msg.substring(0, 100)}...' : msg);
     } finally {
       yt?.close();
@@ -287,8 +381,8 @@ class DownloaderService extends GetxController {
     } catch (_) {}
   }
 
-  String _thumbPathFor(String filePath) => filePath.replaceAll(
-      RegExp(r'\.(mp3|flac|m4a)$', caseSensitive: false), '_thumb.jpg');
+  String _thumbPathFor(String filePath) =>
+      '${stripAudioExt(filePath)}_thumb.jpg';
 
   void _refreshLibrary() {
     if (Get.isRegistered<PlayerController>()) {
@@ -443,15 +537,20 @@ class DownloaderService extends GetxController {
       author: task.author,
       thumbnail: task.thumbnail,
       format: task.format,
-    );
+    )
+      .._partPath = task._partPath
+      .._resumeTag = task._resumeTag
+      .._resumeTotal = task._resumeTotal;
     activeDownloads.add(t);
-    _processDownload(t);
+    _pump();
   }
 
   void cancelTask(DownloadTask task) {
     task.cancel();
     activeDownloads.remove(task);
     NotificationService.cancel(_notifId(task));
+    final partPath = task._partPath;
+    if (partPath != null) _deleteQuietly(File(partPath));
   }
 
   Future<void> deleteHistoryRecord(DownloadRecord record) async {
@@ -459,6 +558,9 @@ class DownloaderService extends GetxController {
     await _deleteQuietly(File(_thumbPathFor(record.filePath)));
     await deleteLocalLyrics(record.filePath);
     await Get.find<MetadataService>().delete(record.filePath);
+    if (Get.isRegistered<PlaylistController>()) {
+      Get.find<PlaylistController>().removeSongEverywhere(record.filePath);
+    }
     await _historyBox.delete(record.videoId + record.format);
     downloadHistory.remove(record);
     _refreshLibrary();
@@ -474,12 +576,6 @@ class DownloaderService extends GetxController {
     task.statusLabel.value = msg;
     task.errorMessage = msg;
   }
-
-  String _extFor(DownloadFormat f) => switch (f) {
-        DownloadFormat.mp3 => 'mp3',
-        DownloadFormat.flac => 'flac',
-        DownloadFormat.m4a => 'm4a',
-      };
 
   String _sanitize(String n) => n
       .replaceAll(RegExp(r'[\\/:*?"<>|]'), '_')

@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:resonance/core/utils/audio_files.dart';
 import 'package:resonance/lyrics/lyrics_store.dart';
 
 void main() {
@@ -26,5 +27,12 @@ void main() {
     const time = Duration(minutes: 71, seconds: 4, milliseconds: 320);
     expect(formatLrcTime(time), '[71:04.32]');
     expect(parseLrc('${formatLrcTime(time)}x').single.time, time);
+  });
+
+  test('audio extensions are recognised and stripped', () {
+    expect(stripAudioExt('/music/Song.Name.weba'), '/music/Song.Name');
+    expect(stripAudioExt('/music/Song.M4A'), '/music/Song');
+    expect(audioExtOf('/music/Song.MP3'), 'mp3');
+    expect(audioExtOf('/music/Song.m4a.part'), isNull);
   });
 }

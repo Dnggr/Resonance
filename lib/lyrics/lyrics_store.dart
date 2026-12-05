@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
+import '../core/utils/audio_files.dart';
 
 class LrcLine {
   final Duration time;
@@ -43,8 +44,7 @@ String formatLrcTime(Duration d) {
   return '[$m:$s.$cs]';
 }
 
-String _stem(String audioPath) => audioPath.replaceAll(
-    RegExp(r'\.(mp3|flac|m4a)$', caseSensitive: false), '');
+String _stem(String audioPath) => stripAudioExt(audioPath);
 
 String _pathKey(String path) {
   var hash = 0xcbf29ce484222325;
@@ -149,7 +149,14 @@ Future<String?> _fetchFromLrclib({
     return plain is String && plain.isNotEmpty ? plain : null;
   }
 
-  Future<String?> query(String endpoint, Map<String, String> params) async {
+  int durationGap(Map entry) {
+    final d = entry['duration'];
+    if (durationSeconds == null || d is! num) return 1 << 30;
+    return (d - durationSeconds).abs().round();
+  }
+
+  Future<String?> query(String endpoint, Map<String, String> params,
+      {bool strict = false}) async {
     try {
       final res = await http.get(
           Uri.parse('$base/$endpoint').replace(queryParameters: params),
@@ -160,11 +167,25 @@ Future<String?> _fetchFromLrclib({
       final json = jsonDecode(utf8.decode(res.bodyBytes));
       if (json is Map) return pick(json);
       if (json is! List) return null;
-      final entries = json.whereType<Map>().toList();
+      var entries = json.whereType<Map>().toList();
+      if (strict) {
+        final wanted = _normalizeTitle(title);
+        entries = entries.where((e) {
+          final name = e['trackName'];
+          return name is String &&
+              _normalizeTitle(name) == wanted &&
+              durationGap(e) <= 2;
+        }).toList();
+      }
       if (entries.isEmpty) return null;
+      if (durationSeconds != null) {
+        entries.sort((a, b) => durationGap(a).compareTo(durationGap(b)));
+      }
       final synced = entries.where((e) {
         final s = e['syncedLyrics'];
-        return s is String && s.isNotEmpty;
+        return s is String &&
+            s.isNotEmpty &&
+            (durationSeconds == null || durationGap(e) <= 5);
       });
       return pick(synced.isNotEmpty ? synced.first : entries.first);
     } catch (_) {
@@ -181,9 +202,14 @@ Future<String?> _fetchFromLrclib({
       });
       if (exact != null) return exact;
     }
-    final byArtist =
-        await query('search', {'track_name': title, 'artist_name': artist!});
-    if (byArtist != null) return byArtist;
+    return query('search', {'track_name': title, 'artist_name': artist!});
   }
-  return query('search', {'track_name': title});
+  if (durationSeconds == null) return null;
+  return query('search', {'track_name': title}, strict: true);
 }
+
+String _normalizeTitle(String value) => value
+    .toLowerCase()
+    .replaceAll(RegExp(r'[\(\[].*?[\)\]]'), ' ')
+    .replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), ' ')
+    .trim();

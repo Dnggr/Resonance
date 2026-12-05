@@ -43,6 +43,7 @@ void main() async {
   await Hive.openBox<PlaylistModel>('playlists');
   await Hive.openBox<DownloadRecord>('downloads');
   await Hive.openBox<SongMetadata>('song_metadata');
+  await Hive.openBox<dynamic>('settings');
 
   try {
     await NotificationService.init();

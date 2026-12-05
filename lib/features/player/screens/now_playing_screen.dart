@@ -48,6 +48,14 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
           onPressed: () => Get.back(),
         ),
         actions: [
+          Obx(() => IconButton(
+                icon: Icon(Icons.bedtime_rounded,
+                    color: ctrl.sleepTimerActive
+                        ? AppTheme.primary
+                        : Colors.white54),
+                tooltip: 'Sleep timer',
+                onPressed: () => _showSleepTimer(context, ctrl),
+              )),
           IconButton(
             icon: const Icon(Icons.equalizer_rounded, color: Colors.white54),
             tooltip: 'Equalizer',
@@ -81,6 +89,59 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
               onAddToPlaylist: (p) => _showAddToPlaylist(context, p)),
           _QueueTab(ctrl: ctrl),
         ],
+      ),
+    );
+  }
+
+  void _showSleepTimer(BuildContext context, PlayerController ctrl) {
+    ListTile option(String label, VoidCallback onTap, {IconData? icon}) {
+      return ListTile(
+        leading: Icon(icon ?? Icons.timer_outlined, color: Colors.white54),
+        title: Text(label, style: const TextStyle(color: Colors.white)),
+        onTap: () {
+          onTap();
+          Navigator.of(context).pop();
+        },
+      );
+    }
+
+    final until = ctrl.sleepAt.value;
+    final status = ctrl.sleepAfterTrack.value
+        ? 'Stops when this song ends'
+        : until != null
+            ? 'Stops in ${until.difference(DateTime.now()).inMinutes + 1} min'
+            : 'Stop the music after a while';
+
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: AppTheme.surface,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (_) => SafeArea(
+        child: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            const SizedBox(height: 16),
+            const Text('Sleep timer',
+                style: TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 16)),
+            const SizedBox(height: 4),
+            Text(status,
+                style: const TextStyle(color: Colors.white38, fontSize: 12)),
+            const SizedBox(height: 8),
+            for (final minutes in const [15, 30, 45, 60])
+              option('$minutes minutes',
+                  () => ctrl.setSleepTimer(Duration(minutes: minutes))),
+            option('End of this song', ctrl.setSleepAfterTrack,
+                icon: Icons.music_note_rounded),
+            if (ctrl.sleepTimerActive)
+              option('Turn off', () => ctrl.setSleepTimer(null),
+                  icon: Icons.timer_off_outlined),
+            const SizedBox(height: 8),
+          ]),
+        ),
       ),
     );
   }

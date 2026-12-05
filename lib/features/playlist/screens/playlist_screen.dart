@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import '../../../core/services/metadata_service.dart';
+import '../../../core/utils/audio_files.dart';
 import '../../../core/theme/app_theme.dart';
 import '../controllers/playlist_controller.dart';
 import '../../player/controllers/player_controller.dart';
@@ -100,8 +102,7 @@ class PlaylistScreen extends StatelessWidget {
                   }
 
                   final allSongs = pl.songPaths.map((path) {
-                    final name = path.split('/').last.replaceAll(
-                        RegExp(r'\.(mp3|flac|m4a)$', caseSensitive: false), '');
+                    final name = stripAudioExt(path.split('/').last);
                     final ext = path.split('.').last.toLowerCase();
                     return SongFile(path: path, name: name, ext: ext);
                   }).toList();
@@ -268,28 +269,30 @@ class PlaylistDetailScreen extends StatelessWidget {
                 itemCount: pl.songPaths.length,
                 itemBuilder: (_, i) {
                   final path = pl.songPaths[i];
-                  final name = path.split('/').last.replaceAll(
-                      RegExp(r'\.(mp3|flac|m4a)$', caseSensitive: false), '');
+                  final name = stripAudioExt(path.split('/').last);
                   final ext = path.split('.').last.toLowerCase();
+                  final meta = Get.find<MetadataService>();
+                  final artist = meta.displayArtist(path);
 
                   return ListTile(
                     contentPadding:
                         const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
                     leading: const Icon(Icons.music_note_rounded,
                         color: Colors.white30, size: 20),
-                    title: Text(name,
+                    title: Text(meta.displayTitle(path, name),
                         style:
                             const TextStyle(color: Colors.white, fontSize: 14),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis),
-                    subtitle: Text(ext.toUpperCase(),
+                    subtitle: Text(
+                        artist == 'Unknown Artist'
+                            ? ext.toUpperCase()
+                            : '$artist · ${ext.toUpperCase()}',
                         style: const TextStyle(
                             color: Colors.white30, fontSize: 11)),
                     onTap: () async {
                       final allSongs = pl.songPaths.map((p) {
-                        final n = p.split('/').last.replaceAll(
-                            RegExp(r'\.(mp3|flac|m4a)$', caseSensitive: false),
-                            '');
+                        final n = stripAudioExt(p.split('/').last);
                         final e = p.split('.').last.toLowerCase();
                         return SongFile(path: p, name: n, ext: e);
                       }).toList();

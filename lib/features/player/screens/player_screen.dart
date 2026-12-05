@@ -134,6 +134,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
           ]),
         ),
         IconButton(
+          icon: const Icon(Icons.shuffle_rounded, color: Colors.white54),
+          tooltip: 'Shuffle all',
+          onPressed: ctrl.shuffleAll,
+        ),
+        IconButton(
           icon: const Icon(Icons.playlist_play_rounded, color: Colors.white54),
           tooltip: 'Playlists',
           onPressed: () => Get.to(() => const PlaylistScreen()),
@@ -435,6 +440,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       'mp3' => Icons.music_note_rounded,
       'flac' => Icons.high_quality_rounded,
       'm4a' => Icons.audiotrack_rounded,
+      'weba' || 'opus' || 'ogg' => Icons.graphic_eq_rounded,
       _ => Icons.audio_file_rounded,
     };
   }
