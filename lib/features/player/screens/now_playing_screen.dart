@@ -43,28 +43,28 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
         backgroundColor: Colors.transparent,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.keyboard_arrow_down_rounded,
-              color: Colors.white70, size: 32),
+          icon: const Icon(Icons.keyboard_arrow_down_sharp,
+              color: AppTheme.ink70, size: 32),
           onPressed: () => Get.back(),
         ),
         actions: [
           Obx(() => IconButton(
-                icon: Icon(Icons.bedtime_rounded,
+                icon: Icon(Icons.bedtime_sharp,
                     color: ctrl.sleepTimerActive
                         ? AppTheme.primary
-                        : Colors.white54),
+                        : AppTheme.ink54),
                 tooltip: 'Sleep timer',
                 onPressed: () => _showSleepTimer(context, ctrl),
               )),
           IconButton(
-            icon: const Icon(Icons.equalizer_rounded, color: Colors.white54),
+            icon: const Icon(Icons.equalizer_sharp, color: AppTheme.ink54),
             tooltip: 'Equalizer',
             onPressed: () => Get.to(() => const EqualizerScreen()),
           ),
           Obx(() => ctrl.currentSong != null
               ? IconButton(
-                  icon: const Icon(Icons.playlist_add_rounded,
-                      color: Colors.white54),
+                  icon: const Icon(Icons.playlist_add_sharp,
+                      color: AppTheme.ink54),
                   tooltip: 'Add to playlist',
                   onPressed: () =>
                       _showAddToPlaylist(context, ctrl.currentSong!.path),
@@ -73,9 +73,10 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
         ],
         title: TabBar(
           controller: _tabCtrl,
-          tabs: const [Tab(text: 'Now Playing'), Tab(text: 'Queue')],
-          labelColor: AppTheme.primary,
-          unselectedLabelColor: Colors.white38,
+          tabs: const [Tab(text: 'PLAYER'), Tab(text: 'QUEUE')],
+          labelColor: AppTheme.ink,
+          unselectedLabelColor: AppTheme.ink38,
+          indicatorWeight: 4,
           indicatorColor: AppTheme.primary,
           indicatorSize: TabBarIndicatorSize.label,
           dividerColor: Colors.transparent,
@@ -96,8 +97,8 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
   void _showSleepTimer(BuildContext context, PlayerController ctrl) {
     ListTile option(String label, VoidCallback onTap, {IconData? icon}) {
       return ListTile(
-        leading: Icon(icon ?? Icons.timer_outlined, color: Colors.white54),
-        title: Text(label, style: const TextStyle(color: Colors.white)),
+        leading: Icon(icon ?? Icons.timer_outlined, color: AppTheme.ink54),
+        title: Text(label, style: const TextStyle(color: AppTheme.ink)),
         onTap: () {
           onTap();
           Navigator.of(context).pop();
@@ -116,26 +117,25 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
       context: context,
       backgroundColor: AppTheme.surface,
       isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      shape: AppTheme.sheetShape,
       builder: (_) => SafeArea(
         child: SingleChildScrollView(
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             const SizedBox(height: 16),
             const Text('Sleep timer',
                 style: TextStyle(
-                    color: Colors.white,
+                    color: AppTheme.ink,
                     fontWeight: FontWeight.bold,
                     fontSize: 16)),
             const SizedBox(height: 4),
             Text(status,
-                style: const TextStyle(color: Colors.white38, fontSize: 12)),
+                style: const TextStyle(color: AppTheme.ink38, fontSize: 12)),
             const SizedBox(height: 8),
             for (final minutes in const [15, 30, 45, 60])
               option('$minutes minutes',
                   () => ctrl.setSleepTimer(Duration(minutes: minutes))),
             option('End of this song', ctrl.setSleepAfterTrack,
-                icon: Icons.music_note_rounded),
+                icon: Icons.music_note_sharp),
             if (ctrl.sleepTimerActive)
               option('Turn off', () => ctrl.setSleepTimer(null),
                   icon: Icons.timer_off_outlined),
@@ -151,8 +151,7 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
     showModalBottomSheet(
       context: context,
       backgroundColor: AppTheme.surface,
-      shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      shape: AppTheme.sheetShape,
       isScrollControlled: true,
       builder: (_) => Obx(() => SafeArea(
               child: SingleChildScrollView(
@@ -164,12 +163,12 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
                   width: 36,
                   height: 4,
                   decoration: BoxDecoration(
-                      color: Colors.white24,
+                      color: AppTheme.ink24,
                       borderRadius: BorderRadius.circular(2))),
               const SizedBox(height: 16),
               const Text('Add to playlist',
                   style: TextStyle(
-                      color: Colors.white,
+                      color: AppTheme.ink,
                       fontWeight: FontWeight.bold,
                       fontSize: 16)),
               const SizedBox(height: 8),
@@ -177,22 +176,25 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
                 const Padding(
                     padding: EdgeInsets.all(24),
                     child: Text('No playlists yet.',
-                        style: TextStyle(color: Colors.white38)))
+                        style: TextStyle(color: AppTheme.ink38)))
               else
                 ...plCtrl.playlists.map((pl) => ListTile(
-                      leading: const Icon(Icons.playlist_play_rounded,
+                      leading: const Icon(Icons.playlist_play_sharp,
                           color: AppTheme.primary),
                       title: Text(pl.name,
-                          style: const TextStyle(color: Colors.white)),
+                          style: const TextStyle(color: AppTheme.ink)),
                       subtitle: Text('${pl.songPaths.length} songs',
                           style: const TextStyle(
-                              color: Colors.white38, fontSize: 12)),
+                              color: AppTheme.ink38, fontSize: 12)),
                       onTap: () {
                         plCtrl.addSongToPlaylist(pl.id, songPath);
                         Get.back();
                         Get.snackbar('Added', 'Song added to ${pl.name}',
-                            backgroundColor: AppTheme.surface,
-                            colorText: Colors.white,
+                            backgroundColor: AppTheme.yellow,
+                            colorText: AppTheme.ink,
+                            borderColor: AppTheme.ink,
+                            borderWidth: 2,
+                            borderRadius: 4,
                             duration: const Duration(seconds: 2),
                             snackPosition: SnackPosition.BOTTOM);
                       },
@@ -235,7 +237,7 @@ class _PlayerTabState extends State<_PlayerTab> {
       if (widget.ctrl.currentSong == null) {
         return const Center(
             child: Text('Nothing playing',
-                style: TextStyle(color: Colors.white38)));
+                style: TextStyle(color: AppTheme.ink38)));
       }
       final song = widget.ctrl.currentSong!;
       SongMetadata? meta;
@@ -266,14 +268,14 @@ class _PlayerTabState extends State<_PlayerTab> {
         TextButton.icon(
           onPressed: _toggleLyrics,
           icon: Icon(
-            _showingLyrics ? Icons.music_note_rounded : Icons.lyrics_rounded,
+            _showingLyrics ? Icons.music_note_sharp : Icons.lyrics_sharp,
             size: 16,
-            color: _showingLyrics ? AppTheme.primary : Colors.white38,
+            color: _showingLyrics ? AppTheme.primary : AppTheme.ink38,
           ),
           label: Text(
             _showingLyrics ? 'Back to player' : 'Lyrics',
             style: TextStyle(
-                color: _showingLyrics ? AppTheme.primary : Colors.white38,
+                color: _showingLyrics ? AppTheme.primary : AppTheme.ink38,
                 fontSize: 13),
           ),
         ),
@@ -317,18 +319,20 @@ class _PlayerPage extends StatelessWidget {
                     ? meta!.customTitle!
                     : song.name,
                 style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 20,
+                    color: AppTheme.ink,
+                    fontSize: 22,
+                    height: 1.15,
                     fontWeight: FontWeight.bold),
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
               ),
               const SizedBox(height: 4),
               Text(
-                meta?.customArtist?.isNotEmpty == true
-                    ? meta!.customArtist!
-                    : 'Unknown Artist',
-                style: const TextStyle(color: Colors.white60, fontSize: 14),
+                (meta?.customArtist?.isNotEmpty == true
+                        ? meta!.customArtist!
+                        : 'Unknown Artist')
+                    .toUpperCase(),
+                style: AppTheme.label.copyWith(fontSize: 12),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
@@ -337,15 +341,17 @@ class _PlayerPage extends StatelessWidget {
                 meta?.customAlbum?.isNotEmpty == true
                     ? meta!.customAlbum!
                     : song.ext.toUpperCase(),
-                style: const TextStyle(color: Colors.white38, fontSize: 12),
+                style: const TextStyle(
+                    fontFamily: AppTheme.mono,
+                    color: AppTheme.ink54,
+                    fontSize: 11),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
             ]),
           ),
           IconButton(
-            icon:
-                const Icon(Icons.edit_rounded, color: Colors.white30, size: 20),
+            icon: const Icon(Icons.edit_sharp, color: AppTheme.ink30, size: 20),
             onPressed: () => showModalBottomSheet(
               context: context,
               isScrollControlled: true,
@@ -382,17 +388,11 @@ class _AlbumArtWidget extends StatelessWidget {
           key: ValueKey(artPath ?? 'placeholder'),
           clipBehavior: Clip.hardEdge,
           decoration: BoxDecoration(
-            color: AppTheme.surface,
-            borderRadius: BorderRadius.circular(24),
-            border: Border.all(
-                color: hasArt
-                    ? Colors.white12
-                    : AppTheme.primary.withValues(alpha: 0.3)),
-            boxShadow: [
-              BoxShadow(
-                  color: AppTheme.primary.withValues(alpha: hasArt ? 0.1 : 0.2),
-                  blurRadius: 40,
-                  offset: const Offset(0, 8))
+            color: AppTheme.yellow,
+            borderRadius: BorderRadius.circular(4),
+            border: Border.all(color: AppTheme.ink, width: 2),
+            boxShadow: const [
+              BoxShadow(color: AppTheme.ink, offset: Offset(6, 6))
             ],
           ),
           child: hasArt
@@ -403,13 +403,11 @@ class _AlbumArtWidget extends StatelessWidget {
                   height: double.infinity)
               : Center(
                   child: Column(mainAxisSize: MainAxisSize.min, children: [
-                  const Icon(Icons.music_note_rounded,
-                      color: AppTheme.primary, size: 80),
+                  const Icon(Icons.music_note_sharp,
+                      color: AppTheme.ink, size: 80),
                   const SizedBox(height: 8),
-                  Text('Long-press to add art',
-                      style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.2),
-                          fontSize: 11)),
+                  Text('HOLD TO ADD ART',
+                      style: AppTheme.label.copyWith(fontSize: 10)),
                 ])),
         ),
       ),
@@ -556,7 +554,7 @@ class _LyricsPageState extends State<_LyricsPage> {
               _state == _LyricsState.fetching
                   ? 'Finding lyrics...'
                   : 'Loading...',
-              style: const TextStyle(color: Colors.white38, fontSize: 14)),
+              style: const TextStyle(color: AppTheme.ink38, fontSize: 14)),
         ]));
       }
 
@@ -565,39 +563,37 @@ class _LyricsPageState extends State<_LyricsPage> {
             child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 32),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            const Icon(Icons.lyrics_rounded, color: Colors.white12, size: 64),
+            const Icon(Icons.lyrics_sharp, color: AppTheme.ink12, size: 64),
             const SizedBox(height: 16),
             const Text('No lyrics found',
                 style: TextStyle(
-                    color: Colors.white38,
+                    color: AppTheme.ink38,
                     fontSize: 18,
                     fontWeight: FontWeight.w600)),
             const SizedBox(height: 10),
             const Text(
                 'Couldn\'t find lyrics online.\nSync them in the Sync Studio.',
                 style:
-                    TextStyle(color: Colors.white24, fontSize: 13, height: 1.6),
+                    TextStyle(color: AppTheme.ink24, fontSize: 13, height: 1.6),
                 textAlign: TextAlign.center),
             const SizedBox(height: 20),
             ElevatedButton.icon(
               onPressed: _openSyncStudio,
-              icon: const Icon(Icons.tune_rounded, size: 16),
+              icon: const Icon(Icons.tune_sharp, size: 16),
               label: const Text('Open Sync Studio'),
               style: ElevatedButton.styleFrom(
                   backgroundColor: AppTheme.primary,
-                  foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10))),
+                  foregroundColor: AppTheme.ink,
+                  shape: AppTheme.boxShape),
             ),
             const SizedBox(height: 10),
             OutlinedButton.icon(
               onPressed: _load,
-              icon: const Icon(Icons.refresh_rounded,
+              icon: const Icon(Icons.refresh_sharp,
                   size: 16, color: AppTheme.primary),
               label: const Text('Try again',
-                  style: TextStyle(color: AppTheme.primary)),
-              style: OutlinedButton.styleFrom(
-                  side: const BorderSide(color: AppTheme.primary)),
+                  style: TextStyle(color: AppTheme.ink)),
+              style: OutlinedButton.styleFrom(side: AppTheme.line),
             ),
           ]),
         ));
@@ -606,19 +602,17 @@ class _LyricsPageState extends State<_LyricsPage> {
       if (_state == _LyricsState.error) {
         return Center(
             child: Column(mainAxisSize: MainAxisSize.min, children: [
-          const Icon(Icons.wifi_off_rounded, color: Colors.white24, size: 56),
+          const Icon(Icons.wifi_off_sharp, color: AppTheme.ink24, size: 56),
           const SizedBox(height: 16),
           const Text('Couldn\'t load lyrics',
-              style: TextStyle(color: Colors.white38, fontSize: 16)),
+              style: TextStyle(color: AppTheme.ink38, fontSize: 16)),
           const SizedBox(height: 20),
           OutlinedButton.icon(
             onPressed: _load,
-            icon: const Icon(Icons.refresh_rounded,
+            icon: const Icon(Icons.refresh_sharp,
                 size: 16, color: AppTheme.primary),
-            label:
-                const Text('Retry', style: TextStyle(color: AppTheme.primary)),
-            style: OutlinedButton.styleFrom(
-                side: const BorderSide(color: AppTheme.primary)),
+            label: const Text('Retry', style: TextStyle(color: AppTheme.ink)),
+            style: OutlinedButton.styleFrom(side: AppTheme.line),
           ),
         ]));
       }
@@ -628,7 +622,7 @@ class _LyricsPageState extends State<_LyricsPage> {
           padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 24),
           child: Text(_plainText!,
               style: const TextStyle(
-                  color: Colors.white70, fontSize: 16, height: 1.8)),
+                  color: AppTheme.ink70, fontSize: 16, height: 1.8)),
         );
       }
 
@@ -651,20 +645,22 @@ class _LyricsPageState extends State<_LyricsPage> {
           return GestureDetector(
             key: _lineKeys[i],
             onTap: () => widget.ctrl.seekTo(_lines[i].time),
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 200),
-              padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
+            child: Container(
+              margin: const EdgeInsets.symmetric(vertical: 4),
+              padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 10),
+              decoration:
+                  isActive ? AppTheme.brutal(color: AppTheme.yellow) : null,
               child: Text(
                 _lines[i].text.isEmpty ? '♪' : _lines[i].text,
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                  fontSize: isActive ? 22 : 16,
-                  fontWeight: isActive ? FontWeight.bold : FontWeight.normal,
+                  fontSize: isActive ? 20 : 16,
+                  fontWeight: isActive ? FontWeight.bold : FontWeight.w500,
                   color: isActive
-                      ? Colors.white
+                      ? AppTheme.ink
                       : isPast
-                          ? Colors.white24
-                          : Colors.white54,
+                          ? AppTheme.ink30
+                          : AppTheme.ink70,
                   height: 1.4,
                 ),
               ),
@@ -698,12 +694,12 @@ class _SeekBarState extends State<_SeekBar> {
         child: Column(children: [
           SliderTheme(
             data: SliderTheme.of(context).copyWith(
-              trackHeight: 3,
-              thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
+              trackHeight: 8,
+              thumbShape: const FaderThumbShape(width: 14, height: 28),
               overlayShape: SliderComponentShape.noOverlay,
               activeTrackColor: AppTheme.primary,
-              inactiveTrackColor: Colors.white12,
-              thumbColor: AppTheme.primary,
+              inactiveTrackColor: AppTheme.ink12,
+              thumbColor: AppTheme.surface,
             ),
             child: Slider(
               value: pos.clamp(0, dur <= 0 ? 1 : dur),
@@ -725,11 +721,9 @@ class _SeekBarState extends State<_SeekBar> {
                       _fmt(_drag != null
                           ? Duration(seconds: _drag!.toInt())
                           : widget.ctrl.position.value),
-                      style:
-                          const TextStyle(color: Colors.white38, fontSize: 12)),
+                      style: AppTheme.label),
                   Text(_fmt(widget.ctrl.duration.value),
-                      style:
-                          const TextStyle(color: Colors.white38, fontSize: 12)),
+                      style: AppTheme.label.copyWith(color: AppTheme.ink54)),
                 ]),
           ),
         ]),
@@ -748,58 +742,87 @@ class _Controls extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child:
               Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
-            IconButton(
-              icon: Icon(Icons.shuffle_rounded,
-                  color: ctrl.shuffleEnabled.value
-                      ? AppTheme.primary
-                      : Colors.white38,
-                  size: 24),
-              onPressed: ctrl.toggleShuffle,
+            _Key(
+              icon: Icons.shuffle_sharp,
+              active: ctrl.shuffleEnabled.value,
+              onTap: ctrl.toggleShuffle,
             ),
-            IconButton(
-                icon: const Icon(Icons.skip_previous_rounded,
-                    color: Colors.white, size: 36),
-                onPressed: ctrl.playPrev),
-            Container(
-              width: 68,
-              height: 68,
-              decoration: BoxDecoration(
-                  color: AppTheme.primary,
-                  shape: BoxShape.circle,
-                  boxShadow: [
-                    BoxShadow(
-                        color: AppTheme.primary.withValues(alpha: 0.4),
-                        blurRadius: 20,
-                        spreadRadius: 2)
-                  ]),
-              child: IconButton(
-                icon: Icon(
-                    ctrl.isPlaying.value
-                        ? Icons.pause_rounded
-                        : Icons.play_arrow_rounded,
-                    color: Colors.white,
-                    size: 36),
-                onPressed: ctrl.togglePlay,
-                padding: EdgeInsets.zero,
-              ),
+            _Key(
+              icon: Icons.skip_previous_sharp,
+              size: 54,
+              onTap: ctrl.playPrev,
             ),
-            IconButton(
-                icon: const Icon(Icons.skip_next_rounded,
-                    color: Colors.white, size: 36),
-                onPressed: ctrl.playNext),
-            IconButton(
-              icon: Icon(
-                  ctrl.loopMode.value == LoopMode.one
-                      ? Icons.repeat_one_rounded
-                      : Icons.repeat_rounded,
-                  color: ctrl.loopMode.value != LoopMode.none
-                      ? AppTheme.primary
-                      : Colors.white38,
-                  size: 24),
-              onPressed: ctrl.cycleLoopMode,
+            _Key(
+              icon: ctrl.isPlaying.value
+                  ? Icons.pause_sharp
+                  : Icons.play_arrow_sharp,
+              size: 72,
+              color: AppTheme.primary,
+              onTap: ctrl.togglePlay,
+            ),
+            _Key(
+              icon: Icons.skip_next_sharp,
+              size: 54,
+              onTap: ctrl.playNext,
+            ),
+            _Key(
+              icon: ctrl.loopMode.value == LoopMode.one
+                  ? Icons.repeat_one_sharp
+                  : Icons.repeat_sharp,
+              active: ctrl.loopMode.value != LoopMode.none,
+              onTap: ctrl.cycleLoopMode,
             ),
           ]),
         ));
+  }
+}
+
+class _Key extends StatefulWidget {
+  final IconData icon;
+  final VoidCallback onTap;
+  final double size;
+  final bool active;
+  final Color? color;
+  const _Key({
+    required this.icon,
+    required this.onTap,
+    this.size = 44,
+    this.active = false,
+    this.color,
+  });
+
+  @override
+  State<_Key> createState() => _KeyState();
+}
+
+class _KeyState extends State<_Key> {
+  bool _down = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final depth = widget.size >= 60 ? 4.0 : 3.0;
+    final fill =
+        widget.color ?? (widget.active ? AppTheme.yellow : AppTheme.surface);
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTapDown: (_) => setState(() => _down = true),
+      onTapCancel: () => setState(() => _down = false),
+      onTapUp: (_) => setState(() => _down = false),
+      onTap: widget.onTap,
+      child: Padding(
+        padding: EdgeInsets.only(right: depth, bottom: depth),
+        child: Transform.translate(
+          offset: _down ? Offset(depth, depth) : Offset.zero,
+          child: Container(
+            width: widget.size,
+            height: widget.size,
+            decoration: AppTheme.brutal(color: fill, shadow: _down ? 0 : depth),
+            child:
+                Icon(widget.icon, color: AppTheme.ink, size: widget.size * 0.5),
+          ),
+        ),
+      ),
+    );
   }
 }
 
@@ -844,7 +867,7 @@ class _QueueTabState extends State<_QueueTab> {
       if (ctrl.queue.isEmpty) {
         return const Center(
             child: Text('Queue is empty',
-                style: TextStyle(color: Colors.white38)));
+                style: TextStyle(color: AppTheme.ink38)));
       }
 
       final isShuffle = ctrl.shuffleEnabled.value;
@@ -896,7 +919,7 @@ class _QueueTabState extends State<_QueueTab> {
               child: Text(
                 '${ctrl.queue.length} songs · ${ctrl.queueSource.value}'
                 '${isShuffle ? ' · Shuffle' : ''}',
-                style: const TextStyle(color: Colors.white54, fontSize: 13),
+                style: const TextStyle(color: AppTheme.ink54, fontSize: 13),
                 overflow: TextOverflow.ellipsis,
                 maxLines: 1,
               ),
@@ -904,7 +927,7 @@ class _QueueTabState extends State<_QueueTab> {
             const SizedBox(width: 8),
             if (!isShuffle)
               const Text('Hold to reorder',
-                  style: TextStyle(color: Colors.white24, fontSize: 12)),
+                  style: TextStyle(color: AppTheme.ink24, fontSize: 12)),
           ]),
         ),
         Expanded(
@@ -974,12 +997,12 @@ class _QueueTabState extends State<_QueueTab> {
             color: isCurrent
                 ? AppTheme.primary.withValues(alpha: 0.2)
                 : isPlayed
-                    ? Colors.white.withValues(alpha: 0.03)
-                    : Colors.white.withValues(alpha: 0.06),
-            borderRadius: BorderRadius.circular(8),
+                    ? AppTheme.ink.withValues(alpha: 0.03)
+                    : AppTheme.ink.withValues(alpha: 0.06),
+            borderRadius: BorderRadius.circular(4),
           ),
           child: Obx(() => isCurrent && ctrl.isPlaying.value
-              ? const Icon(Icons.equalizer_rounded,
+              ? const Icon(Icons.equalizer_sharp,
                   color: AppTheme.primary, size: 16)
               : Center(
                   child: Text('${displayIndex + 1}',
@@ -987,8 +1010,8 @@ class _QueueTabState extends State<_QueueTab> {
                           color: isCurrent
                               ? AppTheme.primary
                               : isPlayed
-                                  ? Colors.white12
-                                  : Colors.white30,
+                                  ? AppTheme.ink12
+                                  : AppTheme.ink30,
                           fontSize: 12,
                           fontWeight: FontWeight.bold)))),
         ),
@@ -997,8 +1020,8 @@ class _QueueTabState extends State<_QueueTab> {
               color: isCurrent
                   ? AppTheme.primary
                   : isPlayed
-                      ? Colors.white24
-                      : Colors.white,
+                      ? AppTheme.ink24
+                      : AppTheme.ink,
               fontWeight: isCurrent ? FontWeight.bold : FontWeight.normal,
               fontSize: 13,
             ),
@@ -1009,14 +1032,14 @@ class _QueueTabState extends State<_QueueTab> {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-                color: isPlayed ? Colors.white12 : Colors.white24,
+                color: isPlayed ? AppTheme.ink12 : AppTheme.ink24,
                 fontSize: 11)),
         trailing: isCurrent
-            ? const Icon(Icons.volume_up_rounded,
+            ? const Icon(Icons.volume_up_sharp,
                 color: AppTheme.primary, size: 16)
             : IconButton(
-                icon: const Icon(Icons.close_rounded,
-                    color: Colors.white24, size: 18),
+                icon: const Icon(Icons.close_sharp,
+                    color: AppTheme.ink24, size: 18),
                 onPressed: () => ctrl.removeFromQueue(queueIdx),
                 padding: EdgeInsets.zero,
               ),
@@ -1079,7 +1102,7 @@ class _EditMetadataSheetState extends State<EditMetadataSheet> {
       setState(() => _artPath = dest);
     } catch (e) {
       Get.snackbar('Error', 'Could not pick image: $e',
-          backgroundColor: AppTheme.surface, colorText: Colors.white);
+          backgroundColor: AppTheme.surface, colorText: AppTheme.ink);
     }
   }
 
@@ -1133,11 +1156,11 @@ class _EditMetadataSheetState extends State<EditMetadataSheet> {
             width: 36,
             height: 4,
             decoration: BoxDecoration(
-                color: Colors.white24, borderRadius: BorderRadius.circular(2))),
+                color: AppTheme.ink24, borderRadius: BorderRadius.circular(2))),
         const SizedBox(height: 16),
         const Text('Edit Song Info',
             style: TextStyle(
-                color: Colors.white,
+                color: AppTheme.ink,
                 fontWeight: FontWeight.bold,
                 fontSize: 16)),
         const SizedBox(height: 16),
@@ -1148,9 +1171,8 @@ class _EditMetadataSheetState extends State<EditMetadataSheet> {
             height: 80,
             decoration: BoxDecoration(
               color: AppTheme.primary.withValues(alpha: 0.15),
-              borderRadius: BorderRadius.circular(12),
-              border:
-                  Border.all(color: AppTheme.primary.withValues(alpha: 0.4)),
+              borderRadius: BorderRadius.circular(4),
+              border: Border.all(color: AppTheme.ink, width: 2),
               image: hasArt
                   ? DecorationImage(
                       image:
@@ -1160,14 +1182,14 @@ class _EditMetadataSheetState extends State<EditMetadataSheet> {
             ),
             child: hasArt
                 ? null
-                : const Icon(Icons.add_photo_alternate_rounded,
+                : const Icon(Icons.add_photo_alternate_sharp,
                     color: AppTheme.primary, size: 30),
           ),
         ),
         const SizedBox(height: 4),
         Text('Tap to change artwork',
             style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.3), fontSize: 11)),
+                color: AppTheme.ink.withValues(alpha: 0.3), fontSize: 11)),
         const SizedBox(height: 16),
         _field(_titleCtrl, 'Title', widget.song.name),
         const SizedBox(height: 10),
@@ -1181,16 +1203,15 @@ class _EditMetadataSheetState extends State<EditMetadataSheet> {
             onPressed: _saving ? null : _save,
             style: ElevatedButton.styleFrom(
                 backgroundColor: AppTheme.primary,
-                foregroundColor: Colors.white,
+                foregroundColor: AppTheme.ink,
                 padding: const EdgeInsets.symmetric(vertical: 14),
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12))),
+                shape: AppTheme.boxShape),
             child: _saving
                 ? const SizedBox(
                     width: 20,
                     height: 20,
                     child: CircularProgressIndicator(
-                        strokeWidth: 2, color: Colors.white))
+                        strokeWidth: 2, color: AppTheme.ink))
                 : const Text('Save', style: TextStyle(fontSize: 15)),
           ),
         ),
@@ -1201,24 +1222,23 @@ class _EditMetadataSheetState extends State<EditMetadataSheet> {
   Widget _field(TextEditingController c, String label, String hint) =>
       TextField(
         controller: c,
-        style: const TextStyle(color: Colors.white, fontSize: 14),
+        style: const TextStyle(color: AppTheme.ink, fontSize: 14),
         decoration: InputDecoration(
           labelText: label,
-          labelStyle: const TextStyle(color: Colors.white54, fontSize: 13),
+          labelStyle: const TextStyle(color: AppTheme.ink54, fontSize: 13),
           hintText: hint,
-          hintStyle: const TextStyle(color: Colors.white24, fontSize: 13),
+          hintStyle: const TextStyle(color: AppTheme.ink24, fontSize: 13),
           filled: true,
           fillColor: AppTheme.background,
           border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(10),
-              borderSide: const BorderSide(color: Colors.white12)),
+              borderRadius: BorderRadius.circular(4),
+              borderSide: const BorderSide(color: AppTheme.ink12)),
           enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(10),
-              borderSide: const BorderSide(color: Colors.white12)),
+              borderRadius: BorderRadius.circular(4),
+              borderSide: const BorderSide(color: AppTheme.ink12)),
           focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(10),
-              borderSide:
-                  const BorderSide(color: AppTheme.primary, width: 1.5)),
+              borderRadius: BorderRadius.circular(4),
+              borderSide: const BorderSide(color: AppTheme.primary, width: 3)),
           contentPadding:
               const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         ),

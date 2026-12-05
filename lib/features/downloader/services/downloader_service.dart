@@ -159,8 +159,11 @@ class DownloaderService extends GetxController {
         activeDownloads.any((t) => t.videoId == videoId && t.format == format);
     if (exists) {
       Get.snackbar('Already queued', '"${video.title}" is already downloading',
-          backgroundColor: AppTheme.surface,
-          colorText: Colors.white,
+          backgroundColor: AppTheme.yellow,
+          colorText: AppTheme.ink,
+          borderColor: AppTheme.ink,
+          borderWidth: 2,
+          borderRadius: 4,
           duration: const Duration(seconds: 2),
           snackPosition: SnackPosition.BOTTOM);
       return;

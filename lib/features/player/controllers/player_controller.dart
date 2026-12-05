@@ -382,8 +382,11 @@ class PlayerController extends GetxController {
     _updateQueue(newQueue, playNextPath: song.path);
 
     Get.snackbar('Up Next', '"${song.name}" added to play next',
-        backgroundColor: AppTheme.surface,
-        colorText: Colors.white,
+        backgroundColor: AppTheme.yellow,
+        colorText: AppTheme.ink,
+        borderColor: AppTheme.ink,
+        borderWidth: 2,
+        borderRadius: 4,
         duration: const Duration(seconds: 2),
         snackPosition: SnackPosition.BOTTOM);
   }
@@ -449,8 +452,11 @@ class PlayerController extends GetxController {
       error.value = 'Cannot play: ${song.name}';
       if (Get.context != null) {
         Get.snackbar('Playback error', error.value,
-            backgroundColor: AppTheme.surface,
-            colorText: Colors.white,
+            backgroundColor: AppTheme.yellow,
+            colorText: AppTheme.ink,
+            borderColor: AppTheme.ink,
+            borderWidth: 2,
+            borderRadius: 4,
             duration: const Duration(seconds: 3),
             snackPosition: SnackPosition.BOTTOM);
       }

@@ -18,16 +18,15 @@ class PlaylistScreen extends StatelessWidget {
       backgroundColor: AppTheme.background,
       appBar: AppBar(
         backgroundColor: AppTheme.surface,
-        title: const Text('Playlists',
-            style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+        title: const Text('PLAYLISTS',
+            style: TextStyle(color: AppTheme.ink, fontWeight: FontWeight.bold)),
         leading: IconButton(
-          icon:
-              const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white),
+          icon: const Icon(Icons.arrow_back_ios_new_sharp, color: AppTheme.ink),
           onPressed: () => Get.back(),
         ),
         actions: [
           IconButton(
-            icon: const Icon(Icons.add_rounded, color: AppTheme.primary),
+            icon: const Icon(Icons.add_sharp, color: AppTheme.primary),
             onPressed: () => _showCreateDialog(context, plCtrl),
           ),
         ],
@@ -36,22 +35,22 @@ class PlaylistScreen extends StatelessWidget {
         if (plCtrl.playlists.isEmpty) {
           return Center(
             child: Column(mainAxisSize: MainAxisSize.min, children: [
-              const Icon(Icons.queue_music_rounded,
-                  size: 64, color: Colors.white12),
+              const Icon(Icons.queue_music_sharp,
+                  size: 64, color: AppTheme.ink12),
               const SizedBox(height: 12),
               const Text('No playlists yet',
-                  style: TextStyle(color: Colors.white54, fontSize: 16)),
+                  style: TextStyle(color: AppTheme.ink54, fontSize: 16)),
               const SizedBox(height: 6),
               const Text('Tap + to create one',
-                  style: TextStyle(color: Colors.white30, fontSize: 13)),
+                  style: TextStyle(color: AppTheme.ink30, fontSize: 13)),
               const SizedBox(height: 20),
               ElevatedButton.icon(
                 onPressed: () => _showCreateDialog(context, plCtrl),
-                icon: const Icon(Icons.add_rounded),
+                icon: const Icon(Icons.add_sharp),
                 label: const Text('New Playlist'),
                 style: ElevatedButton.styleFrom(
                     backgroundColor: AppTheme.primary,
-                    foregroundColor: Colors.white),
+                    foregroundColor: AppTheme.ink),
               ),
             ]),
           );
@@ -63,11 +62,7 @@ class PlaylistScreen extends StatelessWidget {
             final pl = plCtrl.playlists[i];
             return Container(
               margin: const EdgeInsets.only(bottom: 10),
-              decoration: BoxDecoration(
-                color: AppTheme.surface,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
-              ),
+              decoration: AppTheme.brutal(),
               child: ListTile(
                 contentPadding:
                     const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
@@ -75,27 +70,32 @@ class PlaylistScreen extends StatelessWidget {
                   width: 48,
                   height: 48,
                   decoration: BoxDecoration(
-                    color: AppTheme.primary.withValues(alpha: 0.15),
-                    borderRadius: BorderRadius.circular(10),
+                    color: AppTheme.yellow,
+                    borderRadius: BorderRadius.circular(4),
+                    border: Border.all(color: AppTheme.ink, width: 2),
                   ),
-                  child: const Icon(Icons.playlist_play_rounded,
-                      color: AppTheme.primary, size: 24),
+                  child: const Icon(Icons.playlist_play_sharp,
+                      color: AppTheme.ink, size: 24),
                 ),
                 title: Text(pl.name,
                     style: const TextStyle(
-                        color: Colors.white,
+                        color: AppTheme.ink,
                         fontWeight: FontWeight.w600,
                         fontSize: 15)),
-                subtitle: Text('${pl.songPaths.length} songs',
-                    style:
-                        const TextStyle(color: Colors.white38, fontSize: 12)),
+                subtitle: Text(
+                    '${pl.songPaths.length.toString().padLeft(2, '0')} TRACKS',
+                    style: AppTheme.label
+                        .copyWith(color: AppTheme.ink54, fontSize: 10)),
                 onTap: () async {
                   if (pl.songPaths.isEmpty) {
                     Get.snackbar(
                       'Empty playlist',
                       'Add songs to "${pl.name}" first',
-                      backgroundColor: AppTheme.surface,
-                      colorText: Colors.white,
+                      backgroundColor: AppTheme.yellow,
+                      colorText: AppTheme.ink,
+                      borderColor: AppTheme.ink,
+                      borderWidth: 2,
+                      borderRadius: 4,
                       snackPosition: SnackPosition.BOTTOM,
                     );
                     return;
@@ -112,11 +112,10 @@ class PlaylistScreen extends StatelessWidget {
                       transition: Transition.downToUp);
                 },
                 trailing: PopupMenuButton<String>(
-                  color: const Color(0xFF1E1E3A),
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12)),
-                  icon: const Icon(Icons.more_vert_rounded,
-                      color: Colors.white38),
+                  color: AppTheme.surface,
+                  shape: AppTheme.boxShape,
+                  icon:
+                      const Icon(Icons.more_vert_sharp, color: AppTheme.ink38),
                   onSelected: (val) {
                     if (val == 'rename') {
                       _showRenameDialog(context, plCtrl, pl.id, pl.name);
@@ -130,15 +129,15 @@ class PlaylistScreen extends StatelessWidget {
                     const PopupMenuItem(
                         value: 'view',
                         child: Text('View songs',
-                            style: TextStyle(color: Colors.white))),
+                            style: TextStyle(color: AppTheme.ink))),
                     const PopupMenuItem(
                         value: 'rename',
                         child: Text('Rename',
-                            style: TextStyle(color: Colors.white))),
+                            style: TextStyle(color: AppTheme.ink))),
                     const PopupMenuItem(
                         value: 'delete',
                         child: Text('Delete',
-                            style: TextStyle(color: Colors.redAccent))),
+                            style: TextStyle(color: AppTheme.accent))),
                   ],
                 ),
               ),
@@ -156,25 +155,25 @@ class PlaylistScreen extends StatelessWidget {
       builder: (_) => AlertDialog(
         backgroundColor: AppTheme.surface,
         title:
-            const Text('New Playlist', style: TextStyle(color: Colors.white)),
+            const Text('New Playlist', style: TextStyle(color: AppTheme.ink)),
         content: TextField(
           controller: tc,
-          style: const TextStyle(color: Colors.white),
+          style: const TextStyle(color: AppTheme.ink),
           autofocus: true,
           decoration: const InputDecoration(
             hintText: 'Playlist name',
-            hintStyle: TextStyle(color: Colors.white30),
+            hintStyle: TextStyle(color: AppTheme.ink30),
             enabledBorder: UnderlineInputBorder(
-                borderSide: BorderSide(color: Colors.white24)),
+                borderSide: BorderSide(color: AppTheme.ink24)),
             focusedBorder: UnderlineInputBorder(
-                borderSide: BorderSide(color: AppTheme.primary)),
+                borderSide: BorderSide(color: AppTheme.primary, width: 3)),
           ),
         ),
         actions: [
           TextButton(
               onPressed: () => Get.back(),
               child: const Text('Cancel',
-                  style: TextStyle(color: Colors.white38))),
+                  style: TextStyle(color: AppTheme.ink38))),
           TextButton(
             onPressed: () {
               if (tc.text.trim().isNotEmpty) {
@@ -182,8 +181,7 @@ class PlaylistScreen extends StatelessWidget {
                 Get.back();
               }
             },
-            child:
-                const Text('Create', style: TextStyle(color: AppTheme.primary)),
+            child: const Text('Create', style: TextStyle(color: AppTheme.ink)),
           ),
         ],
       ),
@@ -197,23 +195,23 @@ class PlaylistScreen extends StatelessWidget {
       context: context,
       builder: (_) => AlertDialog(
         backgroundColor: AppTheme.surface,
-        title: const Text('Rename', style: TextStyle(color: Colors.white)),
+        title: const Text('Rename', style: TextStyle(color: AppTheme.ink)),
         content: TextField(
           controller: tc,
-          style: const TextStyle(color: Colors.white),
+          style: const TextStyle(color: AppTheme.ink),
           autofocus: true,
           decoration: const InputDecoration(
             enabledBorder: UnderlineInputBorder(
-                borderSide: BorderSide(color: Colors.white24)),
+                borderSide: BorderSide(color: AppTheme.ink24)),
             focusedBorder: UnderlineInputBorder(
-                borderSide: BorderSide(color: AppTheme.primary)),
+                borderSide: BorderSide(color: AppTheme.primary, width: 3)),
           ),
         ),
         actions: [
           TextButton(
               onPressed: () => Get.back(),
               child: const Text('Cancel',
-                  style: TextStyle(color: Colors.white38))),
+                  style: TextStyle(color: AppTheme.ink38))),
           TextButton(
             onPressed: () {
               if (tc.text.trim().isNotEmpty) {
@@ -221,8 +219,7 @@ class PlaylistScreen extends StatelessWidget {
                 Get.back();
               }
             },
-            child:
-                const Text('Save', style: TextStyle(color: AppTheme.primary)),
+            child: const Text('Save', style: TextStyle(color: AppTheme.ink)),
           ),
         ],
       ),
@@ -253,17 +250,17 @@ class PlaylistDetailScreen extends StatelessWidget {
           backgroundColor: AppTheme.surface,
           title: Text(pl.name,
               style: const TextStyle(
-                  color: Colors.white, fontWeight: FontWeight.bold)),
+                  color: AppTheme.ink, fontWeight: FontWeight.bold)),
           leading: IconButton(
-            icon: const Icon(Icons.arrow_back_ios_new_rounded,
-                color: Colors.white),
+            icon:
+                const Icon(Icons.arrow_back_ios_new_sharp, color: AppTheme.ink),
             onPressed: () => Get.back(),
           ),
         ),
         body: pl.songPaths.isEmpty
             ? const Center(
                 child: Text('No songs in this playlist',
-                    style: TextStyle(color: Colors.white38)))
+                    style: TextStyle(color: AppTheme.ink38)))
             : ListView.builder(
                 padding: const EdgeInsets.symmetric(vertical: 8),
                 itemCount: pl.songPaths.length,
@@ -277,11 +274,11 @@ class PlaylistDetailScreen extends StatelessWidget {
                   return ListTile(
                     contentPadding:
                         const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                    leading: const Icon(Icons.music_note_rounded,
-                        color: Colors.white30, size: 20),
+                    leading: const Icon(Icons.music_note_sharp,
+                        color: AppTheme.ink30, size: 20),
                     title: Text(meta.displayTitle(path, name),
                         style:
-                            const TextStyle(color: Colors.white, fontSize: 14),
+                            const TextStyle(color: AppTheme.ink, fontSize: 14),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis),
                     subtitle: Text(
@@ -289,7 +286,7 @@ class PlaylistDetailScreen extends StatelessWidget {
                             ? ext.toUpperCase()
                             : '$artist · ${ext.toUpperCase()}',
                         style: const TextStyle(
-                            color: Colors.white30, fontSize: 11)),
+                            color: AppTheme.ink30, fontSize: 11)),
                     onTap: () async {
                       final allSongs = pl.songPaths.map((p) {
                         final n = stripAudioExt(p.split('/').last);
@@ -302,8 +299,8 @@ class PlaylistDetailScreen extends StatelessWidget {
                           transition: Transition.downToUp);
                     },
                     trailing: IconButton(
-                      icon: const Icon(Icons.remove_circle_outline_rounded,
-                          color: Colors.white24, size: 20),
+                      icon: const Icon(Icons.remove_circle_outline_sharp,
+                          color: AppTheme.ink24, size: 20),
                       onPressed: () =>
                           plCtrl.removeSongFromPlaylist(playlistId, path),
                     ),

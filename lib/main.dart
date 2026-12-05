@@ -28,7 +28,7 @@ void main() async {
 
   SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
     statusBarColor: Colors.transparent,
-    statusBarIconBrightness: Brightness.light,
+    statusBarIconBrightness: Brightness.dark,
   ));
 
   PaintingBinding.instance.imageCache
@@ -66,7 +66,7 @@ class ResonanceApp extends StatelessWidget {
     return GetMaterialApp(
       title: 'Resonance',
       debugShowCheckedModeBanner: false,
-      theme: AppTheme.darkTheme,
+      theme: AppTheme.theme,
       home: const AppBootstrap(),
     );
   }
@@ -172,13 +172,13 @@ class _AppBootstrapState extends State<AppBootstrap> {
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                const Icon(Icons.warning_amber_rounded,
-                    color: Colors.orangeAccent, size: 56),
+                const Icon(Icons.warning_amber_sharp,
+                    color: AppTheme.amber, size: 56),
                 const SizedBox(height: 16),
                 const Text(
                   'Audio service failed to start',
                   style: TextStyle(
-                      color: Colors.white,
+                      color: AppTheme.ink,
                       fontSize: 18,
                       fontWeight: FontWeight.bold),
                   textAlign: TextAlign.center,
@@ -186,7 +186,7 @@ class _AppBootstrapState extends State<AppBootstrap> {
                 const SizedBox(height: 8),
                 const Text(
                   'Music playback still works.\nLock screen controls may be unavailable.',
-                  style: TextStyle(color: Colors.white54, fontSize: 13),
+                  style: TextStyle(color: AppTheme.ink54, fontSize: 13),
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: 24),
@@ -195,20 +195,20 @@ class _AppBootstrapState extends State<AppBootstrap> {
                   children: [
                     ElevatedButton.icon(
                       onPressed: _boot,
-                      icon: const Icon(Icons.refresh_rounded, size: 18),
+                      icon: const Icon(Icons.refresh_sharp, size: 18),
                       label: const Text('Retry'),
                       style: ElevatedButton.styleFrom(
                           backgroundColor: AppTheme.primary,
-                          foregroundColor: Colors.white),
+                          foregroundColor: AppTheme.ink),
                     ),
                     OutlinedButton.icon(
                       onPressed: _continueWithoutService,
-                      icon: const Icon(Icons.music_note_rounded,
-                          size: 18, color: Colors.white54),
+                      icon: const Icon(Icons.music_note_sharp,
+                          size: 18, color: AppTheme.ink54),
                       label: const Text('Continue',
-                          style: TextStyle(color: Colors.white54)),
+                          style: TextStyle(color: AppTheme.ink54)),
                       style: OutlinedButton.styleFrom(
-                          side: const BorderSide(color: Colors.white24)),
+                          side: const BorderSide(color: AppTheme.ink24)),
                     ),
                   ],
                 ),
@@ -216,20 +216,21 @@ class _AppBootstrapState extends State<AppBootstrap> {
                 ExpansionTile(
                   tilePadding: EdgeInsets.zero,
                   title: const Text('Show error details',
-                      style: TextStyle(color: Colors.white24, fontSize: 12)),
-                  iconColor: Colors.white24,
-                  collapsedIconColor: Colors.white24,
+                      style: TextStyle(color: AppTheme.ink24, fontSize: 12)),
+                  iconColor: AppTheme.ink24,
+                  collapsedIconColor: AppTheme.ink24,
                   children: [
                     Container(
                       width: double.infinity,
                       padding: const EdgeInsets.all(10),
                       decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.05),
-                        borderRadius: BorderRadius.circular(8),
+                        color: AppTheme.background,
+                        borderRadius: BorderRadius.circular(4),
+                        border: Border.all(color: AppTheme.ink, width: 2),
                       ),
                       child: Text(_error!,
                           style: const TextStyle(
-                              color: Colors.white38,
+                              color: AppTheme.ink38,
                               fontSize: 10,
                               fontFamily: 'monospace')),
                     ),
@@ -252,7 +253,7 @@ class _AppBootstrapState extends State<AppBootstrap> {
               CircularProgressIndicator(color: AppTheme.primary),
               SizedBox(height: 20),
               Text('Starting Resonance...',
-                  style: TextStyle(color: Colors.white38, fontSize: 14)),
+                  style: TextStyle(color: AppTheme.ink38, fontSize: 14)),
             ],
           ),
         ),
@@ -277,24 +278,24 @@ class _MainShellState extends State<MainShell> {
   Widget build(BuildContext context) {
     return Scaffold(
       body: IndexedStack(index: _index, children: _screens),
-      bottomNavigationBar: NavigationBar(
-        backgroundColor: AppTheme.surface,
-        selectedIndex: _index,
-        indicatorColor: AppTheme.primary.withValues(alpha: 0.2),
-        onDestinationSelected: (i) => setState(() => _index = i),
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.library_music_outlined),
-            selectedIcon:
-                Icon(Icons.library_music_rounded, color: AppTheme.primary),
-            label: 'Library',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.search_rounded),
-            selectedIcon: Icon(Icons.search_rounded, color: AppTheme.primary),
-            label: 'Search',
-          ),
-        ],
+      bottomNavigationBar: DecoratedBox(
+        decoration: const BoxDecoration(border: Border(top: AppTheme.line)),
+        child: NavigationBar(
+          selectedIndex: _index,
+          onDestinationSelected: (i) => setState(() => _index = i),
+          destinations: const [
+            NavigationDestination(
+              icon: Icon(Icons.library_music_outlined),
+              selectedIcon: Icon(Icons.library_music_sharp),
+              label: 'LIBRARY',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.search_sharp),
+              selectedIcon: Icon(Icons.search_sharp),
+              label: 'SEARCH',
+            ),
+          ],
+        ),
       ),
     );
   }

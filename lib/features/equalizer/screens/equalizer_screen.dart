@@ -13,26 +13,19 @@ class EqualizerScreen extends StatelessWidget {
       backgroundColor: AppTheme.background,
       appBar: AppBar(
         backgroundColor: AppTheme.surface,
-        title: const Text('Equalizer & Amplifier',
-            style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+        title: const Text('EQ / AMP',
+            style: TextStyle(color: AppTheme.ink, fontWeight: FontWeight.bold)),
         leading: IconButton(
-          icon:
-              const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white),
+          icon: const Icon(Icons.arrow_back_ios_new_sharp, color: AppTheme.ink),
           onPressed: () => Get.back(),
         ),
         actions: [
           Obx(() => Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(eq.enabled.value ? 'On' : 'Off',
-                      style: TextStyle(
-                          color: eq.enabled.value
-                              ? AppTheme.primary
-                              : Colors.white38,
-                          fontSize: 13)),
+                  Text(eq.enabled.value ? 'ON' : 'OFF', style: AppTheme.label),
                   Switch(
                     value: eq.enabled.value,
-                    activeThumbColor: AppTheme.primary,
                     onChanged: eq.ready.value ? eq.setEnabled : null,
                   ),
                   const SizedBox(width: 4),
@@ -44,13 +37,13 @@ class EqualizerScreen extends StatelessWidget {
         if (!eq.ready.value || eq.numBands.value == 0) {
           return const Center(
             child: Column(mainAxisSize: MainAxisSize.min, children: [
-              Icon(Icons.equalizer_rounded, size: 56, color: Colors.white12),
+              Icon(Icons.equalizer_sharp, size: 56, color: AppTheme.ink12),
               SizedBox(height: 12),
               Text('EQ not ready yet',
-                  style: TextStyle(color: Colors.white54, fontSize: 15)),
+                  style: TextStyle(color: AppTheme.ink54, fontSize: 15)),
               SizedBox(height: 6),
               Text('Play a song first, then return here',
-                  style: TextStyle(color: Colors.white30, fontSize: 13)),
+                  style: TextStyle(color: AppTheme.ink30, fontSize: 13)),
             ]),
           );
         }
@@ -75,7 +68,7 @@ class EqualizerScreen extends StatelessWidget {
               value: eq.bassBoost,
               min: 0,
               max: 1000,
-              color: Colors.deepOrangeAccent,
+              color: AppTheme.primary,
               enabled: eq.enabled.value,
               onChanged: (v) => eq.setBassBoost(v.round()),
             ),
@@ -101,7 +94,7 @@ class EqualizerScreen extends StatelessWidget {
               value: eq.virtualizer,
               min: 0,
               max: 1000,
-              color: Colors.purpleAccent,
+              color: AppTheme.blue,
               enabled: eq.enabled.value,
               onChanged: (v) => eq.setVirtualizer(v.round()),
             ),
@@ -112,9 +105,11 @@ class EqualizerScreen extends StatelessWidget {
     );
   }
 
-  Widget _sectionTitle(String t) => Text(t,
-      style: const TextStyle(
-          color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15));
+  Widget _sectionTitle(String t) => Row(children: [
+        Container(width: 10, height: 10, color: AppTheme.primary),
+        const SizedBox(width: 8),
+        Text(t.toUpperCase(), style: AppTheme.label.copyWith(fontSize: 12)),
+      ]);
 }
 
 class _PresetChips extends StatelessWidget {
@@ -134,27 +129,13 @@ class _PresetChips extends StatelessWidget {
                 duration: const Duration(milliseconds: 200),
                 padding:
                     const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                decoration: BoxDecoration(
-                  color: selected
-                      ? AppTheme.primary.withValues(alpha: 0.2)
-                      : AppTheme.surface,
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(
-                    color: selected
-                        ? AppTheme.primary
-                        : Colors.white.withValues(alpha: 0.1),
-                  ),
-                ),
-                child: Text(eq.presets[i].name,
-                    style: TextStyle(
-                        color: !eq.enabled.value
-                            ? Colors.white24
-                            : selected
-                                ? AppTheme.primary
-                                : Colors.white54,
-                        fontWeight:
-                            selected ? FontWeight.bold : FontWeight.normal,
-                        fontSize: 13)),
+                decoration: AppTheme.brutal(
+                    color: selected ? AppTheme.primary : AppTheme.surface,
+                    shadow: selected ? 3 : 0),
+                child: Text(eq.presets[i].name.toUpperCase(),
+                    style: AppTheme.label.copyWith(
+                        color:
+                            eq.enabled.value ? AppTheme.ink : AppTheme.ink30)),
               ),
             );
           }),
@@ -173,11 +154,7 @@ class _EQBands extends StatelessWidget {
       final isEnabled = eq.enabled.value;
       return Container(
         padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: AppTheme.surface,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
-        ),
+        decoration: AppTheme.brutal(shadow: 4),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.end,
           children: List.generate(n, (i) {
@@ -192,17 +169,9 @@ class _EQBands extends StatelessWidget {
               child: Column(children: [
                 Text(
                   '${level > 0 ? '+' : ''}${(level / 100).toStringAsFixed(0)}',
-                  style: TextStyle(
-                    color: !isEnabled
-                        ? Colors.white24
-                        : level > 0
-                            ? AppTheme.primary
-                            : level < 0
-                                ? AppTheme.accent
-                                : Colors.white38,
-                    fontSize: 10,
-                    fontWeight: FontWeight.bold,
-                  ),
+                  style: AppTheme.label.copyWith(
+                      fontSize: 10,
+                      color: isEnabled ? AppTheme.ink : AppTheme.ink30),
                 ),
                 const SizedBox(height: 4),
                 SizedBox(
@@ -211,17 +180,15 @@ class _EQBands extends StatelessWidget {
                     quarterTurns: 3,
                     child: SliderTheme(
                       data: SliderTheme.of(context).copyWith(
-                        trackHeight: 4,
-                        thumbShape:
-                            const RoundSliderThumbShape(enabledThumbRadius: 7),
+                        trackHeight: 6,
+                        thumbShape: const FaderThumbShape(),
                         overlayShape: SliderComponentShape.noOverlay,
                         activeTrackColor:
-                            isEnabled ? AppTheme.primary : Colors.white24,
-                        inactiveTrackColor: Colors.white12,
-                        thumbColor:
-                            isEnabled ? AppTheme.primary : Colors.white24,
-                        disabledActiveTrackColor: Colors.white24,
-                        disabledThumbColor: Colors.white24,
+                            isEnabled ? AppTheme.primary : AppTheme.ink24,
+                        inactiveTrackColor: AppTheme.ink12,
+                        thumbColor: AppTheme.surface,
+                        disabledActiveTrackColor: AppTheme.ink24,
+                        disabledThumbColor: AppTheme.background,
                       ),
                       child: Slider(
                         value: level.toDouble().clamp(minL, maxL),
@@ -235,9 +202,9 @@ class _EQBands extends StatelessWidget {
                     ),
                   ),
                 ),
-                Text(freq,
-                    style:
-                        const TextStyle(color: Colors.white38, fontSize: 10)),
+                Text(freq.toUpperCase(),
+                    style: AppTheme.label
+                        .copyWith(fontSize: 10, color: AppTheme.ink54)),
               ]),
             );
           }),
@@ -272,11 +239,7 @@ class _EffectSlider extends StatelessWidget {
   Widget build(BuildContext context) {
     return Obx(() => Container(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          decoration: BoxDecoration(
-            color: AppTheme.surface,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
-          ),
+          decoration: AppTheme.brutal(),
           child: Row(children: [
             Expanded(
               child: Column(
@@ -285,27 +248,25 @@ class _EffectSlider extends StatelessWidget {
                     Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text(label,
-                              style: const TextStyle(
-                                  color: Colors.white54, fontSize: 12)),
-                          Text('${value.value}$unit',
-                              style: TextStyle(
-                                  color: enabled ? color : Colors.white24,
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.bold)),
+                          Text(label.toUpperCase(),
+                              style: AppTheme.label
+                                  .copyWith(color: AppTheme.ink54)),
+                          Text('${value.value}$unit'.toUpperCase(),
+                              style: AppTheme.label.copyWith(
+                                  color:
+                                      enabled ? AppTheme.ink : AppTheme.ink30)),
                         ]),
                     const SizedBox(height: 4),
                     SliderTheme(
                       data: SliderTheme.of(context).copyWith(
-                        trackHeight: 4,
-                        thumbShape:
-                            const RoundSliderThumbShape(enabledThumbRadius: 7),
+                        trackHeight: 6,
+                        thumbShape: const FaderThumbShape(),
                         overlayShape: SliderComponentShape.noOverlay,
-                        activeTrackColor: enabled ? color : Colors.white24,
-                        inactiveTrackColor: Colors.white12,
-                        thumbColor: enabled ? color : Colors.white24,
-                        disabledActiveTrackColor: Colors.white24,
-                        disabledThumbColor: Colors.white24,
+                        activeTrackColor: enabled ? color : AppTheme.ink24,
+                        inactiveTrackColor: AppTheme.ink12,
+                        thumbColor: AppTheme.surface,
+                        disabledActiveTrackColor: AppTheme.ink24,
+                        disabledThumbColor: AppTheme.background,
                       ),
                       child: Slider(
                         value: value.value.toDouble(),

@@ -56,22 +56,18 @@ class _SearchScreenState extends State<SearchScreen> {
             color: Colors.transparent,
             child: Container(
               decoration: BoxDecoration(
-                color: const Color(0xFF1E1E3A),
-                borderRadius: BorderRadius.circular(12),
-                border:
-                    Border.all(color: AppTheme.primary.withValues(alpha: 0.3)),
+                color: AppTheme.surface,
+                borderRadius: BorderRadius.circular(4),
+                border: Border.all(color: AppTheme.ink, width: 2),
                 boxShadow: const [
-                  BoxShadow(
-                      color: Colors.black54,
-                      blurRadius: 12,
-                      offset: Offset(0, 4))
+                  BoxShadow(color: AppTheme.ink, offset: Offset(3, 3))
                 ],
               ),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: suggestions
                     .map((s) => InkWell(
-                          borderRadius: BorderRadius.circular(12),
+                          borderRadius: BorderRadius.circular(4),
                           onTap: () {
                             _ctrl.text = s;
                             _removeSuggestions();
@@ -82,18 +78,18 @@ class _SearchScreenState extends State<SearchScreen> {
                             padding: const EdgeInsets.symmetric(
                                 horizontal: 16, vertical: 12),
                             child: Row(children: [
-                              const Icon(Icons.search_rounded,
-                                  color: Colors.white38, size: 16),
+                              const Icon(Icons.search_sharp,
+                                  color: AppTheme.ink38, size: 16),
                               const SizedBox(width: 10),
                               Expanded(
                                 child: Text(s,
                                     style: const TextStyle(
-                                        color: Colors.white, fontSize: 14),
+                                        color: AppTheme.ink, fontSize: 14),
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis),
                               ),
-                              const Icon(Icons.north_west_rounded,
-                                  color: Colors.white24, size: 14),
+                              const Icon(Icons.north_west_sharp,
+                                  color: AppTheme.ink24, size: 14),
                             ]),
                           ),
                         ))
@@ -169,8 +165,11 @@ class _SearchScreenState extends State<SearchScreen> {
       _clearPreviewState();
       Get.snackbar('Preview unavailable',
           'Could not stream this track. Try downloading it instead.',
-          backgroundColor: AppTheme.surface,
-          colorText: Colors.white,
+          backgroundColor: AppTheme.yellow,
+          colorText: AppTheme.ink,
+          borderColor: AppTheme.ink,
+          borderWidth: 2,
+          borderRadius: 4,
           duration: const Duration(seconds: 3),
           snackPosition: SnackPosition.BOTTOM);
     }
@@ -206,14 +205,20 @@ class _SearchScreenState extends State<SearchScreen> {
         const Expanded(
           child:
               Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('Search',
+            Text('SEARCH',
                 style: TextStyle(
-                    color: Colors.white,
+                    fontFamily: AppTheme.mono,
+                    color: AppTheme.ink,
                     fontSize: 28,
                     fontWeight: FontWeight.bold,
-                    letterSpacing: -0.5)),
-            Text('Preview & download audio',
-                style: TextStyle(color: Colors.white38, fontSize: 13)),
+                    letterSpacing: -1)),
+            Text('PREVIEW + DOWNLOAD',
+                style: TextStyle(
+                    fontFamily: AppTheme.mono,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 1.2,
+                    color: AppTheme.ink54,
+                    fontSize: 11)),
           ]),
         ),
         Obx(() {
@@ -223,35 +228,26 @@ class _SearchScreenState extends State<SearchScreen> {
             onTap: () => Get.to(() => const DownloadsScreen()),
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              decoration: BoxDecoration(
-                color: AppTheme.surface,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(
-                    color: active > 0
-                        ? AppTheme.primary.withValues(alpha: 0.5)
-                        : Colors.white10),
-              ),
+              decoration: AppTheme.brutal(
+                  color: active > 0 ? AppTheme.yellow : AppTheme.surface),
               child: Row(mainAxisSize: MainAxisSize.min, children: [
                 if (active > 0)
                   const SizedBox(
                       width: 12,
                       height: 12,
                       child: CircularProgressIndicator(
-                          strokeWidth: 2, color: AppTheme.primary))
+                          strokeWidth: 2, color: AppTheme.ink))
                 else
-                  const Icon(Icons.download_done_rounded,
-                      color: Colors.white54, size: 14),
+                  const Icon(Icons.download_done_sharp,
+                      color: AppTheme.ink, size: 14),
                 const SizedBox(width: 6),
                 Text(
                   active > 0
-                      ? '$active downloading'
+                      ? '$active ACTIVE'
                       : total > 0
-                          ? '$total saved'
-                          : 'Downloads',
-                  style: TextStyle(
-                      color: active > 0 ? AppTheme.primary : Colors.white54,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600),
+                          ? '$total SAVED'
+                          : 'DOWNLOADS',
+                  style: AppTheme.label,
                 ),
               ]),
             ),
@@ -271,12 +267,12 @@ class _SearchScreenState extends State<SearchScreen> {
             child: TextField(
               controller: _ctrl,
               focusNode: _focusNode,
-              style: const TextStyle(color: Colors.white, fontSize: 15),
+              style: const TextStyle(color: AppTheme.ink, fontSize: 15),
               decoration: InputDecoration(
                 hintText: 'Artist, song, album...',
-                hintStyle: const TextStyle(color: Colors.white30),
+                hintStyle: const TextStyle(color: AppTheme.ink30),
                 prefixIcon:
-                    const Icon(Icons.search_rounded, color: Colors.white38),
+                    const Icon(Icons.search_sharp, color: AppTheme.ink38),
                 suffixIcon: Obx(() => _svc.isSearching.value
                     ? const Padding(
                         padding: EdgeInsets.all(12),
@@ -288,7 +284,7 @@ class _SearchScreenState extends State<SearchScreen> {
                     : _ctrl.text.isNotEmpty
                         ? IconButton(
                             icon: const Icon(Icons.clear,
-                                color: Colors.white38, size: 18),
+                                color: AppTheme.ink38, size: 18),
                             onPressed: () {
                               _ctrl.clear();
                               _svc.searchResults.clear();
@@ -300,12 +296,12 @@ class _SearchScreenState extends State<SearchScreen> {
                 filled: true,
                 fillColor: AppTheme.surface,
                 border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(14),
-                    borderSide: BorderSide.none),
+                    borderRadius: BorderRadius.circular(4),
+                    borderSide: AppTheme.line),
                 focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(14),
+                    borderRadius: BorderRadius.circular(4),
                     borderSide:
-                        const BorderSide(color: AppTheme.primary, width: 1.5)),
+                        const BorderSide(color: AppTheme.primary, width: 3)),
                 contentPadding: const EdgeInsets.symmetric(vertical: 14),
               ),
               onChanged: (q) {
@@ -335,10 +331,8 @@ class _SearchScreenState extends State<SearchScreen> {
           child: Container(
             width: 48,
             height: 48,
-            decoration: BoxDecoration(
-                color: AppTheme.primary,
-                borderRadius: BorderRadius.circular(14)),
-            child: const Icon(Icons.search_rounded, color: Colors.white),
+            decoration: AppTheme.brutal(color: AppTheme.primary, shadow: 3),
+            child: const Icon(Icons.search_sharp, color: AppTheme.ink),
           ),
         ),
       ]),
@@ -349,7 +343,7 @@ class _SearchScreenState extends State<SearchScreen> {
     return Expanded(
       child: Obx(() {
         if (_svc.searchError.value.isNotEmpty) {
-          return _empty(Icons.wifi_off_rounded, _svc.searchError.value,
+          return _empty(Icons.wifi_off_sharp, _svc.searchError.value,
               color: AppTheme.accent);
         }
         if (_svc.isSearching.value && _svc.searchResults.isEmpty) {
@@ -357,7 +351,7 @@ class _SearchScreenState extends State<SearchScreen> {
               child: CircularProgressIndicator(color: AppTheme.primary));
         }
         if (_svc.searchResults.isEmpty) {
-          return _empty(Icons.music_note_rounded, 'Search for music above');
+          return _empty(Icons.music_note_sharp, 'Search for music above');
         }
 
         return ListView.builder(
@@ -370,20 +364,13 @@ class _SearchScreenState extends State<SearchScreen> {
 
             return Container(
               margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
-              decoration: BoxDecoration(
-                color: AppTheme.surface,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(
-                    color: isPreviewingThis
-                        ? AppTheme.primary.withValues(alpha: 0.5)
-                        : Colors.white.withValues(alpha: 0.08)),
-              ),
+              decoration: AppTheme.brutal(),
               child: Padding(
                 padding: const EdgeInsets.all(10),
                 child: Row(children: [
                   Stack(children: [
                     ClipRRect(
-                      borderRadius: BorderRadius.circular(8),
+                      borderRadius: BorderRadius.circular(4),
                       child: CachedNetworkImage(
                         imageUrl: video.thumbnails.lowResUrl as String,
                         width: 56,
@@ -391,13 +378,13 @@ class _SearchScreenState extends State<SearchScreen> {
                         memCacheWidth: 168,
                         fit: BoxFit.cover,
                         placeholder: (_, __) => Container(
-                            width: 56, height: 56, color: Colors.white10),
+                            width: 56, height: 56, color: AppTheme.ink10),
                         errorWidget: (_, __, ___) => Container(
                             width: 56,
                             height: 56,
-                            color: Colors.white10,
+                            color: AppTheme.ink10,
                             child: const Icon(Icons.music_note,
-                                color: Colors.white30, size: 24)),
+                                color: AppTheme.ink30, size: 24)),
                       ),
                     ),
                     Positioned.fill(
@@ -405,7 +392,7 @@ class _SearchScreenState extends State<SearchScreen> {
                         onTap: () => _togglePreview(vid),
                         child: Container(
                           decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(8),
+                            borderRadius: BorderRadius.circular(4),
                             color: isPreviewingThis
                                 ? Colors.black54
                                 : Colors.black38,
@@ -416,13 +403,14 @@ class _SearchScreenState extends State<SearchScreen> {
                                     width: 20,
                                     height: 20,
                                     child: CircularProgressIndicator(
-                                        strokeWidth: 2, color: Colors.white))
+                                        strokeWidth: 2,
+                                        color: AppTheme.surface))
                                 : Icon(
                                     isPreviewingThis &&
                                             (_preview?.playing ?? false)
-                                        ? Icons.stop_rounded
-                                        : Icons.play_arrow_rounded,
-                                    color: Colors.white,
+                                        ? Icons.stop_sharp
+                                        : Icons.play_arrow_sharp,
+                                    color: AppTheme.surface,
                                     size: 26),
                           ),
                         ),
@@ -436,16 +424,21 @@ class _SearchScreenState extends State<SearchScreen> {
                         children: [
                           Text(video.title as String,
                               style: const TextStyle(
-                                  color: Colors.white,
+                                  color: AppTheme.ink,
                                   fontSize: 13,
                                   fontWeight: FontWeight.w600),
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis),
                           const SizedBox(height: 3),
                           Text(
-                              '${video.author} · ${_dur(video.duration as Duration?)}',
+                              '${video.author} · ${_dur(video.duration as Duration?)}'
+                                  .toUpperCase(),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
-                                  color: Colors.white38, fontSize: 11)),
+                                  fontFamily: AppTheme.mono,
+                                  color: AppTheme.ink54,
+                                  fontSize: 10)),
                         ]),
                   ),
                   const SizedBox(width: 8),
@@ -463,10 +456,10 @@ class _SearchScreenState extends State<SearchScreen> {
   Widget _empty(IconData icon, String msg, {Color? color}) {
     return Center(
       child: Column(mainAxisSize: MainAxisSize.min, children: [
-        Icon(icon, size: 56, color: color ?? Colors.white12),
+        Icon(icon, size: 56, color: color ?? AppTheme.ink12),
         const SizedBox(height: 12),
         Text(msg,
-            style: TextStyle(color: color ?? Colors.white30, fontSize: 14),
+            style: TextStyle(color: color ?? AppTheme.ink30, fontSize: 14),
             textAlign: TextAlign.center),
       ]),
     );
@@ -488,31 +481,23 @@ class _FormatPicker extends StatelessWidget {
   Widget build(BuildContext context) {
     return PopupMenuButton<DownloadFormat>(
       tooltip: 'Choose format',
-      color: const Color(0xFF1E1E3A),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      color: AppTheme.surface,
+      shape: AppTheme.boxShape,
       onSelected: onSelected,
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-        decoration: BoxDecoration(
-          color: AppTheme.primary.withValues(alpha: 0.15),
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: AppTheme.primary.withValues(alpha: 0.3)),
-        ),
+        decoration: AppTheme.brutal(color: AppTheme.primary, shadow: 2),
         child: const Row(mainAxisSize: MainAxisSize.min, children: [
-          Icon(Icons.download_rounded, color: AppTheme.primary, size: 15),
+          Icon(Icons.download_sharp, color: AppTheme.ink, size: 15),
           SizedBox(width: 4),
-          Text('Save',
-              style: TextStyle(
-                  color: AppTheme.primary,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600)),
+          Text('SAVE', style: AppTheme.label),
         ]),
       ),
       itemBuilder: (_) => [
-        _item(DownloadFormat.m4a, 'M4A', 'AAC · plays everywhere',
-            Colors.blueAccent),
+        _item(
+            DownloadFormat.m4a, 'M4A', 'AAC · plays everywhere', AppTheme.blue),
         _item(DownloadFormat.opus, 'OPUS', 'Best quality · WebM audio',
-            Colors.greenAccent),
+            AppTheme.green),
       ],
     );
   }
@@ -526,8 +511,10 @@ class _FormatPicker extends StatelessWidget {
           width: 36,
           height: 36,
           decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.15),
-              borderRadius: BorderRadius.circular(8)),
+            color: color,
+            borderRadius: BorderRadius.circular(4),
+            border: Border.all(color: AppTheme.ink, width: 2),
+          ),
           child: Center(
               child: Text(label,
                   style: TextStyle(
@@ -539,9 +526,9 @@ class _FormatPicker extends StatelessWidget {
         Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(label,
               style: const TextStyle(
-                  color: Colors.white, fontWeight: FontWeight.w600)),
+                  color: AppTheme.ink, fontWeight: FontWeight.w600)),
           Text(sub,
-              style: const TextStyle(color: Colors.white38, fontSize: 11)),
+              style: const TextStyle(color: AppTheme.ink38, fontSize: 11)),
         ]),
       ]),
     );

@@ -170,8 +170,11 @@ class _LyricsSyncScreenState extends State<LyricsSyncScreen> {
 
   void _snack(String msg) {
     Get.snackbar('Sync Studio', msg,
-        backgroundColor: AppTheme.surface,
-        colorText: Colors.white,
+        backgroundColor: AppTheme.yellow,
+        colorText: AppTheme.ink,
+        borderColor: AppTheme.ink,
+        borderWidth: 2,
+        borderRadius: 4,
         duration: const Duration(seconds: 3),
         snackPosition: SnackPosition.BOTTOM);
   }
@@ -183,18 +186,17 @@ class _LyricsSyncScreenState extends State<LyricsSyncScreen> {
       appBar: AppBar(
         backgroundColor: AppTheme.surface,
         leading: IconButton(
-          icon:
-              const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white),
+          icon: const Icon(Icons.arrow_back_ios_new_sharp, color: AppTheme.ink),
           onPressed: () => Navigator.of(context).pop(),
         ),
         title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           const Text('Sync Studio',
               style: TextStyle(
-                  color: Colors.white,
+                  color: AppTheme.ink,
                   fontWeight: FontWeight.bold,
                   fontSize: 16)),
           Text(widget.song.name,
-              style: const TextStyle(color: Colors.white38, fontSize: 11),
+              style: const TextStyle(color: AppTheme.ink38, fontSize: 11),
               maxLines: 1,
               overflow: TextOverflow.ellipsis),
         ]),
@@ -202,7 +204,7 @@ class _LyricsSyncScreenState extends State<LyricsSyncScreen> {
           if (_phase == 'review')
             TextButton.icon(
               onPressed: _saveLrc,
-              icon: const Icon(Icons.save_rounded,
+              icon: const Icon(Icons.save_sharp,
                   color: AppTheme.primary, size: 18),
               label: const Text('Save .lrc',
                   style: TextStyle(
@@ -227,15 +229,15 @@ class _LyricsSyncScreenState extends State<LyricsSyncScreen> {
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
             color: AppTheme.primary.withValues(alpha: 0.1),
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: AppTheme.primary.withValues(alpha: 0.3)),
+            borderRadius: BorderRadius.circular(4),
+            border: Border.all(color: AppTheme.ink, width: 2),
           ),
           child: const Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text('How to sync lyrics',
                     style: TextStyle(
-                        color: Colors.white,
+                        color: AppTheme.ink,
                         fontWeight: FontWeight.bold,
                         fontSize: 13)),
                 SizedBox(height: 6),
@@ -245,7 +247,7 @@ class _LyricsSyncScreenState extends State<LyricsSyncScreen> {
                   '3. The song plays — tap each line exactly when the singer says it\n'
                   '4. Review & fine-tune, then save',
                   style: TextStyle(
-                      color: Colors.white54, fontSize: 12, height: 1.6),
+                      color: AppTheme.ink54, fontSize: 12, height: 1.6),
                 ),
               ]),
         ),
@@ -260,14 +262,14 @@ class _LyricsSyncScreenState extends State<LyricsSyncScreen> {
                     height: 14,
                     child: CircularProgressIndicator(
                         strokeWidth: 2, color: AppTheme.primary))
-                : const Icon(Icons.download_rounded,
+                : const Icon(Icons.download_sharp,
                     color: AppTheme.primary, size: 18),
             label: Text(
               _fetching ? 'Fetching...' : 'Auto-fetch lyrics (lyrics.ovh)',
-              style: const TextStyle(color: AppTheme.primary),
+              style: const TextStyle(color: AppTheme.ink),
             ),
             style: OutlinedButton.styleFrom(
-              side: const BorderSide(color: AppTheme.primary),
+              side: AppTheme.line,
               padding: const EdgeInsets.symmetric(vertical: 12),
             ),
           ),
@@ -277,7 +279,7 @@ class _LyricsSyncScreenState extends State<LyricsSyncScreen> {
           child: TextField(
             controller: _lyricsInput,
             style:
-                const TextStyle(color: Colors.white, fontSize: 14, height: 1.7),
+                const TextStyle(color: AppTheme.ink, fontSize: 14, height: 1.7),
             maxLines: null,
             expands: true,
             textAlignVertical: TextAlignVertical.top,
@@ -285,16 +287,16 @@ class _LyricsSyncScreenState extends State<LyricsSyncScreen> {
               hintText:
                   'Paste plain lyrics here...\n\nOne line per lyric line.\nExample:\nLike I\'m gonna lose you\nI\'m gonna love you',
               hintStyle: const TextStyle(
-                  color: Colors.white24, fontSize: 13, height: 1.7),
+                  color: AppTheme.ink24, fontSize: 13, height: 1.7),
               filled: true,
               fillColor: AppTheme.surface,
               border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide.none),
+                  borderRadius: BorderRadius.circular(4),
+                  borderSide: AppTheme.line),
               focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(4),
                   borderSide:
-                      const BorderSide(color: AppTheme.primary, width: 1.5)),
+                      const BorderSide(color: AppTheme.primary, width: 3)),
               contentPadding: const EdgeInsets.all(16),
             ),
           ),
@@ -304,15 +306,14 @@ class _LyricsSyncScreenState extends State<LyricsSyncScreen> {
           width: double.infinity,
           child: ElevatedButton.icon(
             onPressed: _startSyncing,
-            icon: const Icon(Icons.play_arrow_rounded, size: 22),
+            icon: const Icon(Icons.play_arrow_sharp, size: 22),
             label: const Text('Start Syncing',
                 style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
             style: ElevatedButton.styleFrom(
               backgroundColor: AppTheme.primary,
-              foregroundColor: Colors.white,
+              foregroundColor: AppTheme.ink,
               padding: const EdgeInsets.symmetric(vertical: 16),
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14)),
+              shape: AppTheme.boxShape,
             ),
           ),
         ),
@@ -327,7 +328,7 @@ class _LyricsSyncScreenState extends State<LyricsSyncScreen> {
         child: Row(children: [
           Text(
             '$_currentLineIdx / ${_lines.length} lines synced',
-            style: const TextStyle(color: Colors.white54, fontSize: 13),
+            style: const TextStyle(color: AppTheme.ink54, fontSize: 13),
           ),
           const Spacer(),
           Obx(() {
@@ -344,7 +345,7 @@ class _LyricsSyncScreenState extends State<LyricsSyncScreen> {
       ),
       LinearProgressIndicator(
         value: _lines.isEmpty ? 0 : _currentLineIdx / _lines.length,
-        backgroundColor: Colors.white10,
+        backgroundColor: AppTheme.ink10,
         color: AppTheme.primary,
         minHeight: 2,
       ),
@@ -368,19 +369,18 @@ class _LyricsSyncScreenState extends State<LyricsSyncScreen> {
                   color: isCurrent
                       ? AppTheme.primary.withValues(alpha: 0.18)
                       : Colors.transparent,
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: BorderRadius.circular(4),
                   border: isCurrent
-                      ? Border.all(
-                          color: AppTheme.primary.withValues(alpha: 0.5))
+                      ? Border.all(color: AppTheme.ink, width: 2)
                       : null,
                 ),
                 child: Row(children: [
                   if (isPast) ...[
-                    const Icon(Icons.check_circle_rounded,
-                        color: Colors.greenAccent, size: 16),
+                    const Icon(Icons.check_circle_sharp,
+                        color: AppTheme.green, size: 16),
                     const SizedBox(width: 8),
                   ] else if (isCurrent) ...[
-                    const Icon(Icons.touch_app_rounded,
+                    const Icon(Icons.touch_app_sharp,
                         color: AppTheme.primary, size: 16),
                     const SizedBox(width: 8),
                   ] else ...[
@@ -391,10 +391,10 @@ class _LyricsSyncScreenState extends State<LyricsSyncScreen> {
                       _lines[i].text,
                       style: TextStyle(
                         color: isCurrent
-                            ? Colors.white
+                            ? AppTheme.ink
                             : isPast
-                                ? Colors.white38
-                                : Colors.white54,
+                                ? AppTheme.ink38
+                                : AppTheme.ink54,
                         fontSize: isCurrent ? 15 : 13,
                         fontWeight:
                             isCurrent ? FontWeight.bold : FontWeight.normal,
@@ -407,7 +407,7 @@ class _LyricsSyncScreenState extends State<LyricsSyncScreen> {
                     Text(
                       formatLrcTime(_lines[i].timestamp!),
                       style: const TextStyle(
-                          color: Colors.white24,
+                          color: AppTheme.ink24,
                           fontSize: 10,
                           fontFamily: 'monospace'),
                     ),
@@ -426,7 +426,7 @@ class _LyricsSyncScreenState extends State<LyricsSyncScreen> {
               child: ElevatedButton.icon(
                 onPressed:
                     _currentLineIdx < _lines.length ? _stampCurrentLine : null,
-                icon: const Icon(Icons.touch_app_rounded, size: 22),
+                icon: const Icon(Icons.touch_app_sharp, size: 22),
                 label: Text(
                   _currentLineIdx < _lines.length
                       ? 'Tap when singer says: "${_lines[_currentLineIdx].text}"'
@@ -438,10 +438,9 @@ class _LyricsSyncScreenState extends State<LyricsSyncScreen> {
                 ),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppTheme.primary,
-                  foregroundColor: Colors.white,
+                  foregroundColor: AppTheme.ink,
                   padding: const EdgeInsets.symmetric(vertical: 16),
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14)),
+                  shape: AppTheme.boxShape,
                 ),
               ),
             ),
@@ -450,12 +449,12 @@ class _LyricsSyncScreenState extends State<LyricsSyncScreen> {
               Expanded(
                 child: OutlinedButton.icon(
                   onPressed: _rewind5,
-                  icon: const Icon(Icons.replay_5_rounded,
-                      color: Colors.white54, size: 18),
+                  icon: const Icon(Icons.replay_5_sharp,
+                      color: AppTheme.ink54, size: 18),
                   label: const Text('Rewind 5s & undo',
-                      style: TextStyle(color: Colors.white54, fontSize: 12)),
+                      style: TextStyle(color: AppTheme.ink54, fontSize: 12)),
                   style: OutlinedButton.styleFrom(
-                    side: const BorderSide(color: Colors.white24),
+                    side: const BorderSide(color: AppTheme.ink24),
                     padding: const EdgeInsets.symmetric(vertical: 10),
                   ),
                 ),
@@ -465,18 +464,18 @@ class _LyricsSyncScreenState extends State<LyricsSyncScreen> {
                     onPressed: _ctrl.togglePlay,
                     icon: Icon(
                       _ctrl.isPlaying.value
-                          ? Icons.pause_rounded
-                          : Icons.play_arrow_rounded,
-                      color: Colors.white54,
+                          ? Icons.pause_sharp
+                          : Icons.play_arrow_sharp,
+                      color: AppTheme.ink54,
                       size: 18,
                     ),
                     label: Text(
                       _ctrl.isPlaying.value ? 'Pause' : 'Play',
                       style:
-                          const TextStyle(color: Colors.white54, fontSize: 12),
+                          const TextStyle(color: AppTheme.ink54, fontSize: 12),
                     ),
                     style: OutlinedButton.styleFrom(
-                      side: const BorderSide(color: Colors.white24),
+                      side: const BorderSide(color: AppTheme.ink24),
                       padding: const EdgeInsets.symmetric(
                           vertical: 10, horizontal: 16),
                     ),
@@ -493,13 +492,12 @@ class _LyricsSyncScreenState extends State<LyricsSyncScreen> {
       Padding(
         padding: const EdgeInsets.fromLTRB(20, 14, 20, 8),
         child: Row(children: [
-          const Icon(Icons.check_circle_rounded,
-              color: Colors.greenAccent, size: 18),
+          const Icon(Icons.check_circle_sharp, color: AppTheme.green, size: 18),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
               'All ${_lines.length} lines synced. Fine-tune below, then tap Save.',
-              style: const TextStyle(color: Colors.white70, fontSize: 13),
+              style: const TextStyle(color: AppTheme.ink70, fontSize: 13),
             ),
           ),
         ]),
@@ -513,11 +511,7 @@ class _LyricsSyncScreenState extends State<LyricsSyncScreen> {
             return Container(
               margin: const EdgeInsets.symmetric(vertical: 3),
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              decoration: BoxDecoration(
-                color: AppTheme.surface,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: Colors.white.withValues(alpha: 0.06)),
-              ),
+              decoration: AppTheme.brutal(),
               child: Row(children: [
                 Expanded(
                   child: Column(
@@ -525,7 +519,7 @@ class _LyricsSyncScreenState extends State<LyricsSyncScreen> {
                       children: [
                         Text(line.text,
                             style: const TextStyle(
-                                color: Colors.white, fontSize: 13),
+                                color: AppTheme.ink, fontSize: 13),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis),
                         const SizedBox(height: 2),
@@ -549,27 +543,29 @@ class _LyricsSyncScreenState extends State<LyricsSyncScreen> {
                     child: Container(
                       padding: const EdgeInsets.all(6),
                       decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.07),
-                        borderRadius: BorderRadius.circular(6),
+                        color: AppTheme.background,
+                        borderRadius: BorderRadius.circular(4),
+                        border: Border.all(color: AppTheme.ink, width: 2),
                       ),
-                      child: const Icon(Icons.remove_rounded,
-                          color: Colors.white54, size: 14),
+                      child: const Icon(Icons.remove_sharp,
+                          color: AppTheme.ink54, size: 14),
                     ),
                   ),
                   const SizedBox(width: 4),
                   const Text('100ms',
-                      style: TextStyle(color: Colors.white24, fontSize: 10)),
+                      style: TextStyle(color: AppTheme.ink24, fontSize: 10)),
                   const SizedBox(width: 4),
                   GestureDetector(
                     onTap: () => _adjustTimestamp(i, 100),
                     child: Container(
                       padding: const EdgeInsets.all(6),
                       decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.07),
-                        borderRadius: BorderRadius.circular(6),
+                        color: AppTheme.background,
+                        borderRadius: BorderRadius.circular(4),
+                        border: Border.all(color: AppTheme.ink, width: 2),
                       ),
-                      child: const Icon(Icons.add_rounded,
-                          color: Colors.white54, size: 14),
+                      child: const Icon(Icons.add_sharp,
+                          color: AppTheme.ink54, size: 14),
                     ),
                   ),
                 ],
@@ -585,15 +581,14 @@ class _LyricsSyncScreenState extends State<LyricsSyncScreen> {
             width: double.infinity,
             child: ElevatedButton.icon(
               onPressed: _saveLrc,
-              icon: const Icon(Icons.save_rounded, size: 20),
+              icon: const Icon(Icons.save_sharp, size: 20),
               label: const Text('Save .lrc File',
                   style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
               style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.greenAccent.shade700,
-                foregroundColor: Colors.white,
+                backgroundColor: AppTheme.green,
+                foregroundColor: AppTheme.ink,
                 padding: const EdgeInsets.symmetric(vertical: 16),
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14)),
+                shape: AppTheme.boxShape,
               ),
             ),
           ),

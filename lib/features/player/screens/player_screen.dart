@@ -46,15 +46,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
             color: Colors.transparent,
             child: Container(
               decoration: BoxDecoration(
-                color: const Color(0xFF1E1E3A),
-                borderRadius: BorderRadius.circular(12),
-                border:
-                    Border.all(color: AppTheme.primary.withValues(alpha: 0.3)),
+                color: AppTheme.surface,
+                borderRadius: BorderRadius.circular(4),
+                border: Border.all(color: AppTheme.ink, width: 2),
                 boxShadow: const [
-                  BoxShadow(
-                      color: Colors.black45,
-                      blurRadius: 12,
-                      offset: Offset(0, 4))
+                  BoxShadow(color: AppTheme.ink, offset: Offset(3, 3))
                 ],
               ),
               child: Column(
@@ -72,18 +68,18 @@ class _PlayerScreenState extends State<PlayerScreen> {
                             padding: const EdgeInsets.symmetric(
                                 horizontal: 16, vertical: 12),
                             child: Row(children: [
-                              const Icon(Icons.search_rounded,
-                                  color: Colors.white38, size: 16),
+                              const Icon(Icons.search_sharp,
+                                  color: AppTheme.ink38, size: 16),
                               const SizedBox(width: 10),
                               Expanded(
                                 child: Text(s,
                                     style: const TextStyle(
-                                        color: Colors.white, fontSize: 14),
+                                        color: AppTheme.ink, fontSize: 14),
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis),
                               ),
-                              const Icon(Icons.north_west_rounded,
-                                  color: Colors.white24, size: 14),
+                              const Icon(Icons.north_west_sharp,
+                                  color: AppTheme.ink24, size: 14),
                             ]),
                           ),
                         ))
@@ -123,28 +119,30 @@ class _PlayerScreenState extends State<PlayerScreen> {
         Expanded(
           child:
               Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Text('Library',
+            const Text('LIBRARY',
                 style: TextStyle(
-                    color: Colors.white,
+                    fontFamily: AppTheme.mono,
+                    color: AppTheme.ink,
                     fontSize: 28,
                     fontWeight: FontWeight.bold,
-                    letterSpacing: -0.5)),
-            Obx(() => Text('${ctrl.songs.length} songs',
-                style: const TextStyle(color: Colors.white38, fontSize: 13))),
+                    letterSpacing: -1)),
+            Obx(() => Text(
+                '${ctrl.songs.length.toString().padLeft(3, '0')} TRACKS',
+                style: AppTheme.label.copyWith(color: AppTheme.ink54))),
           ]),
         ),
         IconButton(
-          icon: const Icon(Icons.shuffle_rounded, color: Colors.white54),
+          icon: const Icon(Icons.shuffle_sharp, color: AppTheme.ink),
           tooltip: 'Shuffle all',
           onPressed: ctrl.shuffleAll,
         ),
         IconButton(
-          icon: const Icon(Icons.playlist_play_rounded, color: Colors.white54),
+          icon: const Icon(Icons.playlist_play_sharp, color: AppTheme.ink),
           tooltip: 'Playlists',
           onPressed: () => Get.to(() => const PlaylistScreen()),
         ),
         IconButton(
-          icon: const Icon(Icons.refresh_rounded, color: Colors.white54),
+          icon: const Icon(Icons.refresh_sharp, color: AppTheme.ink),
           onPressed: ctrl.loadSongs,
         ),
       ]),
@@ -158,16 +156,16 @@ class _PlayerScreenState extends State<PlayerScreen> {
         link: _layerLink,
         child: TextField(
           controller: _searchCtrl,
-          style: const TextStyle(color: Colors.white, fontSize: 14),
+          style: const TextStyle(color: AppTheme.ink, fontSize: 14),
           decoration: InputDecoration(
             hintText: 'Search songs...',
-            hintStyle: const TextStyle(color: Colors.white30),
-            prefixIcon: const Icon(Icons.search_rounded,
-                color: Colors.white38, size: 20),
+            hintStyle: const TextStyle(color: AppTheme.ink30),
+            prefixIcon:
+                const Icon(Icons.search_sharp, color: AppTheme.ink38, size: 20),
             suffixIcon: Obx(() => ctrl.searchQuery.value.isNotEmpty
                 ? IconButton(
                     icon: const Icon(Icons.clear,
-                        color: Colors.white38, size: 18),
+                        color: AppTheme.ink38, size: 18),
                     onPressed: () {
                       _searchCtrl.clear();
                       ctrl.filterSongs('');
@@ -178,12 +176,12 @@ class _PlayerScreenState extends State<PlayerScreen> {
             filled: true,
             fillColor: AppTheme.surface,
             border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: BorderSide.none),
+                borderRadius: BorderRadius.circular(4),
+                borderSide: AppTheme.line),
             focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(4),
                 borderSide:
-                    const BorderSide(color: AppTheme.primary, width: 1)),
+                    const BorderSide(color: AppTheme.primary, width: 3)),
             contentPadding: const EdgeInsets.symmetric(vertical: 12),
           ),
           onChanged: (q) {
@@ -210,7 +208,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
             CircularProgressIndicator(color: AppTheme.primary),
             SizedBox(height: 16),
             Text('Scanning library...',
-                style: TextStyle(color: Colors.white38)),
+                style: TextStyle(color: AppTheme.ink38)),
           ]),
         );
       }
@@ -219,25 +217,25 @@ class _PlayerScreenState extends State<PlayerScreen> {
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             Icon(
                 ctrl.songs.isEmpty
-                    ? Icons.library_music_rounded
-                    : Icons.search_off_rounded,
+                    ? Icons.library_music_sharp
+                    : Icons.search_off_sharp,
                 size: 56,
-                color: Colors.white12),
+                color: AppTheme.ink12),
             const SizedBox(height: 12),
             Text(ctrl.songs.isEmpty ? 'No music found' : 'No results',
-                style: const TextStyle(color: Colors.white54, fontSize: 16)),
+                style: const TextStyle(color: AppTheme.ink54, fontSize: 16)),
             if (ctrl.songs.isEmpty) ...[
               const SizedBox(height: 6),
               const Text('Download songs or copy to Music folder',
-                  style: TextStyle(color: Colors.white30, fontSize: 13)),
+                  style: TextStyle(color: AppTheme.ink30, fontSize: 13)),
               const SizedBox(height: 20),
               ElevatedButton.icon(
                 onPressed: ctrl.loadSongs,
-                icon: const Icon(Icons.refresh_rounded, size: 18),
+                icon: const Icon(Icons.refresh_sharp, size: 18),
                 label: const Text('Retry'),
                 style: ElevatedButton.styleFrom(
                     backgroundColor: AppTheme.primary,
-                    foregroundColor: Colors.white),
+                    foregroundColor: AppTheme.ink),
               ),
             ],
           ]),
@@ -271,13 +269,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
                   padding:
                       const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                   decoration: BoxDecoration(
-                    color: isCurrent
-                        ? AppTheme.primary.withValues(alpha: 0.07)
-                        : Colors.transparent,
-                    border: Border(
-                      bottom: BorderSide(
-                          color: Colors.white.withValues(alpha: 0.05),
-                          width: 0.5),
+                    color: isCurrent ? AppTheme.primary : Colors.transparent,
+                    border: const Border(
+                      bottom: BorderSide(color: AppTheme.ink12, width: 1),
                     ),
                   ),
                   child: Row(children: [
@@ -285,10 +279,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
                       width: 44,
                       height: 44,
                       decoration: BoxDecoration(
-                        color: isCurrent
-                            ? AppTheme.primary.withValues(alpha: 0.2)
-                            : Colors.white.withValues(alpha: 0.07),
-                        borderRadius: BorderRadius.circular(10),
+                        color: AppTheme.surface,
+                        borderRadius: BorderRadius.circular(4),
+                        border: Border.all(color: AppTheme.ink, width: 2),
                         image: hasArt
                             ? DecorationImage(
                                 image: ResizeImage(FileImage(File(artPath)),
@@ -299,12 +292,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
                       child: hasArt
                           ? null
                           : isCurrent && ctrl.isPlaying.value
-                              ? const Icon(Icons.equalizer_rounded,
-                                  color: AppTheme.primary, size: 20)
+                              ? const Icon(Icons.equalizer_sharp,
+                                  color: AppTheme.ink, size: 20)
                               : Icon(_iconForExt(song.ext),
-                                  color: isCurrent
-                                      ? AppTheme.primary
-                                      : Colors.white24,
+                                  color:
+                                      isCurrent ? AppTheme.ink : AppTheme.ink30,
                                   size: 20),
                     ),
                     const SizedBox(width: 12),
@@ -315,27 +307,29 @@ class _PlayerScreenState extends State<PlayerScreen> {
                         children: [
                           Text(_displayTitle(song),
                               style: TextStyle(
-                                color:
-                                    isCurrent ? AppTheme.primary : Colors.white,
+                                color: AppTheme.ink,
                                 fontWeight: isCurrent
                                     ? FontWeight.bold
-                                    : FontWeight.normal,
+                                    : FontWeight.w500,
                                 fontSize: 14,
                               ),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis),
                           const SizedBox(height: 2),
-                          Text(_displaySubtitle(song),
-                              style: const TextStyle(
-                                  color: Colors.white38, fontSize: 11),
+                          Text(_displaySubtitle(song).toUpperCase(),
+                              style: TextStyle(
+                                  fontFamily: AppTheme.mono,
+                                  color:
+                                      isCurrent ? AppTheme.ink : AppTheme.ink54,
+                                  fontSize: 10),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis),
                         ],
                       ),
                     ),
                     if (isCurrent)
-                      const Icon(Icons.volume_up_rounded,
-                          color: AppTheme.primary, size: 16),
+                      const Icon(Icons.volume_up_sharp,
+                          color: AppTheme.ink, size: 16),
                   ]),
                 ),
               );
@@ -377,8 +371,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     showModalBottomSheet(
       context: context,
       backgroundColor: AppTheme.surface,
-      shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      shape: AppTheme.sheetShape,
       builder: (_) => Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -387,14 +380,14 @@ class _PlayerScreenState extends State<PlayerScreen> {
               width: 36,
               height: 4,
               decoration: BoxDecoration(
-                  color: Colors.white24,
+                  color: AppTheme.ink24,
                   borderRadius: BorderRadius.circular(2))),
           const SizedBox(height: 12),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 20),
             child: Text(song.name,
                 style: const TextStyle(
-                    color: Colors.white,
+                    color: AppTheme.ink,
                     fontWeight: FontWeight.bold,
                     fontSize: 15),
                 maxLines: 1,
@@ -402,11 +395,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
           ),
           const SizedBox(height: 16),
           ListTile(
-            leading: const Icon(Icons.edit_rounded, color: AppTheme.primary),
+            leading: const Icon(Icons.edit_sharp, color: AppTheme.primary),
             title: const Text('Edit Song Info',
-                style: TextStyle(color: Colors.white)),
+                style: TextStyle(color: AppTheme.ink)),
             subtitle: const Text('Change title, artist, album & art',
-                style: TextStyle(color: Colors.white38, fontSize: 12)),
+                style: TextStyle(color: AppTheme.ink38, fontSize: 12)),
             onTap: () {
               Get.back();
               showModalBottomSheet(
@@ -418,12 +411,12 @@ class _PlayerScreenState extends State<PlayerScreen> {
             },
           ),
           ListTile(
-            leading: const Icon(Icons.queue_play_next_rounded,
+            leading: const Icon(Icons.queue_play_next_sharp,
                 color: AppTheme.primary),
             title:
-                const Text('Play Next', style: TextStyle(color: Colors.white)),
+                const Text('Play Next', style: TextStyle(color: AppTheme.ink)),
             subtitle: const Text('Insert after current song',
-                style: TextStyle(color: Colors.white38, fontSize: 12)),
+                style: TextStyle(color: AppTheme.ink38, fontSize: 12)),
             onTap: () {
               Get.back();
               ctrl.addToPlayNext(song);
@@ -437,11 +430,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   IconData _iconForExt(String ext) {
     return switch (ext.toLowerCase()) {
-      'mp3' => Icons.music_note_rounded,
-      'flac' => Icons.high_quality_rounded,
-      'm4a' => Icons.audiotrack_rounded,
-      'weba' || 'opus' || 'ogg' => Icons.graphic_eq_rounded,
-      _ => Icons.audio_file_rounded,
+      'mp3' => Icons.music_note_sharp,
+      'flac' => Icons.high_quality_sharp,
+      'm4a' => Icons.audiotrack_sharp,
+      'weba' || 'opus' || 'ogg' => Icons.graphic_eq_sharp,
+      _ => Icons.audio_file_sharp,
     };
   }
 }
@@ -480,19 +473,16 @@ class _MiniPlayerState extends State<_MiniPlayer> {
         child: Container(
           margin: const EdgeInsets.fromLTRB(12, 0, 12, 12),
           padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
-          decoration: BoxDecoration(
-            color: AppTheme.surface,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: AppTheme.primary.withValues(alpha: 0.3)),
-          ),
+          decoration: AppTheme.brutal(shadow: 4),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             Row(children: [
               Container(
                 width: 38,
                 height: 38,
                 decoration: BoxDecoration(
-                    color: AppTheme.primary.withValues(alpha: 0.2),
-                    borderRadius: BorderRadius.circular(8),
+                    color: AppTheme.yellow,
+                    borderRadius: BorderRadius.circular(4),
+                    border: Border.all(color: AppTheme.ink, width: 2),
                     image: hasArt
                         ? DecorationImage(
                             image: ResizeImage(FileImage(File(artPath)),
@@ -501,8 +491,8 @@ class _MiniPlayerState extends State<_MiniPlayer> {
                         : null),
                 child: hasArt
                     ? null
-                    : const Icon(Icons.music_note_rounded,
-                        color: AppTheme.primary, size: 18),
+                    : const Icon(Icons.music_note_sharp,
+                        color: AppTheme.ink, size: 18),
               ),
               const SizedBox(width: 10),
               Expanded(
@@ -511,48 +501,49 @@ class _MiniPlayerState extends State<_MiniPlayer> {
                     children: [
                       Text(displayTitle,
                           style: const TextStyle(
-                              color: Colors.white,
+                              color: AppTheme.ink,
                               fontWeight: FontWeight.w600,
                               fontSize: 13),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis),
                       Text(
-                        displayArtist.isNotEmpty
-                            ? displayArtist
-                            : ctrl.queueSource.value,
+                        (displayArtist.isNotEmpty
+                                ? displayArtist
+                                : ctrl.queueSource.value)
+                            .toUpperCase(),
                         style: const TextStyle(
-                            color: Colors.white38, fontSize: 11),
+                            fontFamily: AppTheme.mono,
+                            color: AppTheme.ink54,
+                            fontSize: 10),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
                     ]),
               ),
               IconButton(
-                  icon: const Icon(Icons.skip_previous_rounded,
-                      color: Colors.white70),
+                  icon: const Icon(Icons.skip_previous_sharp,
+                      color: AppTheme.ink70),
                   onPressed: ctrl.playPrev,
                   iconSize: 20,
                   padding: EdgeInsets.zero),
               Container(
                 width: 36,
                 height: 36,
-                decoration: BoxDecoration(
-                    color: AppTheme.primary,
-                    borderRadius: BorderRadius.circular(10)),
+                decoration: AppTheme.brutal(color: AppTheme.primary, shadow: 2),
                 child: IconButton(
                   icon: Icon(
                       ctrl.isPlaying.value
-                          ? Icons.pause_rounded
-                          : Icons.play_arrow_rounded,
-                      color: Colors.white),
+                          ? Icons.pause_sharp
+                          : Icons.play_arrow_sharp,
+                      color: AppTheme.ink),
                   onPressed: ctrl.togglePlay,
                   iconSize: 20,
                   padding: EdgeInsets.zero,
                 ),
               ),
               IconButton(
-                  icon: const Icon(Icons.skip_next_rounded,
-                      color: Colors.white70),
+                  icon:
+                      const Icon(Icons.skip_next_sharp, color: AppTheme.ink70),
                   onPressed: ctrl.playNext,
                   iconSize: 20,
                   padding: EdgeInsets.zero),
@@ -581,12 +572,12 @@ class _MiniSeekBarState extends State<_MiniSeekBar> {
   Widget build(BuildContext context) {
     return SliderTheme(
       data: SliderTheme.of(context).copyWith(
-        trackHeight: 2,
-        thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 4),
+        trackHeight: 4,
+        thumbShape: const FaderThumbShape(width: 8, height: 14),
         overlayShape: SliderComponentShape.noOverlay,
         activeTrackColor: AppTheme.primary,
-        inactiveTrackColor: Colors.white12,
-        thumbColor: AppTheme.primary,
+        inactiveTrackColor: AppTheme.ink12,
+        thumbColor: AppTheme.surface,
       ),
       child: Obx(() {
         final ctrl = widget.ctrl;
