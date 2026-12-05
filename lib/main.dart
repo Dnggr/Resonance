@@ -6,15 +6,11 @@ import 'package:get/get.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:just_audio/just_audio.dart';
 import 'core/models/playlist_model.dart';
-import 'core/models/download_record.dart';
 import 'core/models/song_metadata.dart';
 import 'core/theme/app_theme.dart';
 import 'core/services/audio_handler.dart';
 import 'core/services/metadata_service.dart';
-import 'core/services/notification_service.dart';
 import 'features/player/screens/player_screen.dart';
-import 'features/downloader/screens/search_screen.dart';
-import 'features/downloader/services/downloader_service.dart';
 import 'features/player/controllers/player_controller.dart';
 import 'features/playlist/controllers/playlist_controller.dart';
 import 'features/equalizer/controllers/equalizer_controller.dart';
@@ -37,21 +33,18 @@ void main() async {
 
   await Hive.initFlutter();
   Hive.registerAdapter(PlaylistModelAdapter());
-  Hive.registerAdapter(DownloadRecordAdapter());
   Hive.registerAdapter(SongMetadataAdapter());
 
   await Hive.openBox<PlaylistModel>('playlists');
-  await Hive.openBox<DownloadRecord>('downloads');
   await Hive.openBox<SongMetadata>('song_metadata');
   await Hive.openBox<dynamic>('settings');
 
   try {
-    await NotificationService.init();
-  } catch (e) {
-    debugPrint('Notification init failed (non-fatal): $e');
-  }
+    if (await Hive.boxExists('downloads')) {
+      await Hive.deleteBoxFromDisk('downloads');
+    }
+  } catch (_) {}
 
-  if (!Get.isRegistered<DownloaderService>()) Get.put(DownloaderService());
   if (!Get.isRegistered<PlaylistController>()) Get.put(PlaylistController());
   if (!Get.isRegistered<EqualizerController>()) Get.put(EqualizerController());
   if (!Get.isRegistered<MetadataService>()) Get.put(MetadataService());
@@ -260,43 +253,6 @@ class _AppBootstrapState extends State<AppBootstrap> {
       );
     }
 
-    return const MainShell();
-  }
-}
-
-class MainShell extends StatefulWidget {
-  const MainShell({super.key});
-  @override
-  State<MainShell> createState() => _MainShellState();
-}
-
-class _MainShellState extends State<MainShell> {
-  int _index = 0;
-  static const List<Widget> _screens = [PlayerScreen(), SearchScreen()];
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      body: IndexedStack(index: _index, children: _screens),
-      bottomNavigationBar: DecoratedBox(
-        decoration: const BoxDecoration(border: Border(top: AppTheme.line)),
-        child: NavigationBar(
-          selectedIndex: _index,
-          onDestinationSelected: (i) => setState(() => _index = i),
-          destinations: const [
-            NavigationDestination(
-              icon: Icon(Icons.library_music_outlined),
-              selectedIcon: Icon(Icons.library_music_sharp),
-              label: 'LIBRARY',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.search_sharp),
-              selectedIcon: Icon(Icons.search_sharp),
-              label: 'SEARCH',
-            ),
-          ],
-        ),
-      ),
-    );
+    return const PlayerScreen();
   }
 }

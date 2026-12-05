@@ -126,9 +126,18 @@ class _PlayerScreenState extends State<PlayerScreen> {
                     fontSize: 28,
                     fontWeight: FontWeight.bold,
                     letterSpacing: -1)),
-            Obx(() => Text(
-                '${ctrl.songs.length.toString().padLeft(3, '0')} TRACKS',
-                style: AppTheme.label.copyWith(color: AppTheme.ink54))),
+            Obx(() {
+              final hidden = ctrl.hiddenCount.value;
+              final count = ctrl.songs.length.toString().padLeft(3, '0');
+              return GestureDetector(
+                onTap: hidden == 0 ? null : () => _confirmUnhide(ctrl),
+                child: Text(
+                    hidden == 0
+                        ? '$count TRACKS'
+                        : '$count TRACKS · $hidden HIDDEN',
+                    style: AppTheme.label.copyWith(color: AppTheme.ink54)),
+              );
+            }),
           ]),
         ),
         IconButton(
@@ -146,6 +155,31 @@ class _PlayerScreenState extends State<PlayerScreen> {
           onPressed: ctrl.loadSongs,
         ),
       ]),
+    );
+  }
+
+  void _confirmUnhide(PlayerController ctrl) {
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Show hidden files?'),
+        content: Text(
+            '${ctrl.hiddenCount.value} hidden files will return to the library.',
+            style: const TextStyle(color: AppTheme.ink70)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('CANCEL'),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              Navigator.of(dialogContext).pop();
+              ctrl.unhideAll();
+            },
+            child: const Text('SHOW ALL'),
+          ),
+        ],
+      ),
     );
   }
 
@@ -226,7 +260,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 style: const TextStyle(color: AppTheme.ink54, fontSize: 16)),
             if (ctrl.songs.isEmpty) ...[
               const SizedBox(height: 6),
-              const Text('Download songs or copy to Music folder',
+              const Text('Copy songs to the Music or Download folder',
                   style: TextStyle(color: AppTheme.ink30, fontSize: 13)),
               const SizedBox(height: 20),
               ElevatedButton.icon(
@@ -422,6 +456,19 @@ class _PlayerScreenState extends State<PlayerScreen> {
               ctrl.addToPlayNext(song);
             },
           ),
+          if (!ctrl.isCurrentSong(song.path))
+            ListTile(
+              leading: const Icon(Icons.visibility_off_sharp,
+                  color: AppTheme.primary),
+              title: const Text('Hide from Library',
+                  style: TextStyle(color: AppTheme.ink)),
+              subtitle: const Text('Not a song? Remove it from the list',
+                  style: TextStyle(color: AppTheme.ink38, fontSize: 12)),
+              onTap: () {
+                Get.back();
+                ctrl.hideSong(song);
+              },
+            ),
           const SizedBox(height: 16),
         ],
       ),

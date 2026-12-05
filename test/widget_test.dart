@@ -1,6 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:resonance/core/utils/audio_files.dart';
-import 'package:resonance/features/downloader/services/downloader_service.dart';
 import 'package:resonance/lyrics/lyrics_store.dart';
 
 void main() {
@@ -37,14 +36,12 @@ void main() {
     expect(audioExtOf('/music/Song.m4a.part'), isNull);
   });
 
-  test('video titles are split into artist and song', () {
-    final a = cleanYouTubeTitle(
-        'Daft Punk - Get Lucky (Official Audio) ft. Pharrell', 'DaftPunkVEVO');
-    expect(a.artist, 'Daft Punk');
-    expect(a.title, 'Get Lucky');
-
-    final b = cleanYouTubeTitle('Yellow [Official Video]', 'Coldplay - Topic');
-    expect(b.artist, 'Coldplay');
-    expect(b.title, 'Yellow');
+  test('recordings and hidden folders are not treated as music', () {
+    expect(isNonMusicFolder('/WhatsApp Voice Notes/202612'), isTrue);
+    expect(isNonMusicFolder('/Recordings'), isTrue);
+    expect(isNonMusicFolder('/.thumbnails'), isTrue);
+    expect(isNonMusicFolder('/Albums/Random Access Memories'), isFalse);
+    expect(isNonMusicFolder(''), isFalse);
+    expect(audioExtOf('/Download/voice.opus'), isNull);
   });
 }

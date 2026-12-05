@@ -1,5 +1,5 @@
 name: resonance
-description: A high-performance music player with EQ, amplifier, and downloader.
+description: A high-performance music player with EQ, amplifier and synced lyrics.
 publish_to: 'none'
 version: 1.0.0+1
 
@@ -15,13 +15,8 @@ dependencies:
   audio_service: ^0.18.15
   audio_session: ^0.1.21
 
-  # YouTube downloader
-  youtube_explode_dart: ^2.5.3
-  dio: ^5.7.0
   http: ^1.2.0
 
-  # Notifications
-  flutter_local_notifications: ^17.2.4
 
   # File system
   path_provider: ^2.1.4
@@ -37,7 +32,6 @@ dependencies:
   uuid: ^4.4.0
 
   # UI
-  cached_network_image: ^3.3.1
   cupertino_icons: ^1.0.8
 
 dev_dependencies:

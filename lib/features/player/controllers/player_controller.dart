@@ -85,6 +85,37 @@ class PlayerController extends GetxController {
   Box<dynamic>? get _settings =>
       Hive.isBoxOpen('settings') ? Hive.box<dynamic>('settings') : null;
 
+  final Set<String> _hidden = {};
+  final RxInt hiddenCount = 0.obs;
+
+  void _loadHidden() {
+    final saved = _settings?.get('library.hidden');
+    if (saved is List) _hidden.addAll(saved.whereType<String>());
+    hiddenCount.value = _hidden.length;
+  }
+
+  void _saveHidden() {
+    hiddenCount.value = _hidden.length;
+    _settings?.put('library.hidden', _hidden.toList());
+  }
+
+  void hideSong(SongFile song) {
+    if (isCurrentSong(song.path)) return;
+    _hidden.add(song.path);
+    _saveHidden();
+    songs.removeWhere((s) => s.path == song.path);
+    _applyFilter();
+    final inQueue = queue.indexWhere((s) => s.path == song.path);
+    if (inQueue >= 0) removeFromQueue(inQueue);
+  }
+
+  Future<void> unhideAll() async {
+    if (_hidden.isEmpty) return;
+    _hidden.clear();
+    _saveHidden();
+    await refreshLibrary();
+  }
+
   MetadataService? get _meta =>
       Get.isRegistered<MetadataService>() ? Get.find<MetadataService>() : null;
 
@@ -111,6 +142,7 @@ class PlayerController extends GetxController {
       }),
     ]);
 
+    _loadHidden();
     loadSongs().then((_) => _restoreSession());
     _lifecycle = AppLifecycleListener(
       onResume: () {
@@ -225,7 +257,9 @@ class PlayerController extends GetxController {
     final dirs = await _getMusicDirs();
     final found =
         await compute(_scanDirsIsolate, dirs.map((d) => d.path).toList());
+    final seen = <String>{};
     return found
+        .where((e) => !_hidden.contains(e[1]) && seen.add(e[1]))
         .map((e) => SongFile(path: e[1], name: e[0], ext: e[2]))
         .toList()
       ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
@@ -663,6 +697,7 @@ class PlayerController extends GetxController {
   Future<void> _requestPermissions() async {
     await Permission.audio.request();
     await Permission.storage.request();
+    await Permission.notification.request();
   }
 
   Future<List<Directory>> _getMusicDirs() async {
@@ -713,9 +748,14 @@ List<List<String>> _scanDirsIsolate(List<String> dirPaths) {
     try {
       for (final entity in dir.listSync(recursive: true)) {
         if (entity is! File) continue;
-        if (entity.lengthSync() < 1024) continue;
         final ext = audioExtOf(entity.path);
         if (ext == null) continue;
+        final slash = entity.path.lastIndexOf('/');
+        final relativeDir = slash > dirPath.length
+            ? entity.path.substring(dirPath.length, slash)
+            : '';
+        if (isNonMusicFolder(relativeDir)) continue;
+        if (entity.lengthSync() < minSongBytes) continue;
         results.add(
             [stripAudioExt(entity.path.split('/').last), entity.path, ext]);
       }

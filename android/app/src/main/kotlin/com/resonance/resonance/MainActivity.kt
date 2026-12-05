@@ -7,6 +7,5 @@ class MainActivity : AudioServiceActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         flutterEngine.plugins.add(EqualizerPlugin())
-        flutterEngine.plugins.add(MediaScannerPlugin())
     }
 }
