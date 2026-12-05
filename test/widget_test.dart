@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:resonance/core/utils/audio_files.dart';
+import 'package:resonance/features/downloader/services/downloader_service.dart';
 import 'package:resonance/lyrics/lyrics_store.dart';
 
 void main() {
@@ -34,5 +35,16 @@ void main() {
     expect(stripAudioExt('/music/Song.M4A'), '/music/Song');
     expect(audioExtOf('/music/Song.MP3'), 'mp3');
     expect(audioExtOf('/music/Song.m4a.part'), isNull);
+  });
+
+  test('video titles are split into artist and song', () {
+    final a = cleanYouTubeTitle(
+        'Daft Punk - Get Lucky (Official Audio) ft. Pharrell', 'DaftPunkVEVO');
+    expect(a.artist, 'Daft Punk');
+    expect(a.title, 'Get Lucky');
+
+    final b = cleanYouTubeTitle('Yellow [Official Video]', 'Coldplay - Topic');
+    expect(b.artist, 'Coldplay');
+    expect(b.title, 'Yellow');
   });
 }

@@ -202,7 +202,9 @@ Future<String?> _fetchFromLrclib({
       });
       if (exact != null) return exact;
     }
-    return query('search', {'track_name': title, 'artist_name': artist!});
+    final byArtist =
+        await query('search', {'track_name': title, 'artist_name': artist!});
+    if (byArtist != null) return byArtist;
   }
   if (durationSeconds == null) return null;
   return query('search', {'track_name': title}, strict: true);

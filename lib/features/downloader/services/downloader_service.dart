@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
@@ -26,6 +27,7 @@ class DownloadTask {
   final String author;
   final String thumbnail;
   final DownloadFormat format;
+  final int? durationSeconds;
 
   RxDouble progress = 0.0.obs;
   RxString statusLabel = 'Queued'.obs;
@@ -47,6 +49,7 @@ class DownloadTask {
     required this.author,
     required this.thumbnail,
     required this.format,
+    this.durationSeconds,
   });
 
   String get formatLabel => savedAs ?? format.name.toUpperCase();
@@ -171,6 +174,7 @@ class DownloaderService extends GetxController {
           video.thumbnails?.lowResUrl?.toString() ??
           '',
       format: format,
+      durationSeconds: _durationOf(video),
     );
     activeDownloads.add(task);
     await NotificationService.requestPermission();
@@ -190,6 +194,34 @@ class DownloaderService extends GetxController {
         task._running = false;
         _pump();
       });
+    }
+  }
+
+  int? _durationOf(dynamic video) {
+    try {
+      final duration = video.duration;
+      return duration is Duration && duration.inSeconds > 0
+          ? duration.inSeconds
+          : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _downloadLyrics(DownloadTask task, String filePath) async {
+    try {
+      if (await readLocalLyrics(filePath) != null) return;
+      final cleaned = cleanYouTubeTitle(task.title, task.author);
+      final lyrics = await fetchLyrics(
+        title: cleaned.title,
+        artist: cleaned.artist.isEmpty ? null : cleaned.artist,
+        durationSeconds: task.durationSeconds,
+      );
+      if (lyrics == null || lyrics.trim().isEmpty) return;
+      if (!await File(filePath).exists()) return;
+      await saveLyrics(filePath, lyrics);
+    } catch (e) {
+      debugPrint('Lyrics download failed (non-fatal): $e');
     }
   }
 
@@ -394,6 +426,7 @@ class DownloaderService extends GetxController {
       DownloadTask task, String filePath, int notifId) async {
     await MediaScanner.scanFile(filePath);
     await _writeDownloadMetadata(task, filePath);
+    unawaited(_downloadLyrics(task, filePath));
 
     task.filePath = filePath;
     task.progress.value = 1.0;
@@ -425,48 +458,6 @@ class DownloaderService extends GetxController {
     );
   }
 
-  ({String title, String artist}) _cleanYouTubeTitle(
-      String rawTitle, String channelName) {
-    String title = rawTitle.trim();
-    String artist = channelName.trim();
-
-    final noiseSuffixes = [
-      r'\s*[\(\[](Official Music Video|Official Video|Official Audio|Official Lyric Video|Official Lyrics|Lyric Video|Lyrics Video|Lyrics|Audio|Music Video|HD|HQ|4K|MV|Performance Video|Visualizer|Animated Video|Fan Made|Fan Video|Official Visualizer)[\)\]]',
-      r'\s*[\(\[]ft\.?.*?[\)\]]',
-      r'\s*[\(\[]feat\.?.*?[\)\]]',
-      r'\s*[\(\[]with\s.*?[\)\]]',
-      r'\s*[\(\[]prod\.?.*?[\)\]]',
-      r'\s*[\(\[]\d{4}[\)\]]',
-      r'\s*\|\s*.*$',
-    ];
-
-    for (final pattern in noiseSuffixes) {
-      title = title.replaceAll(RegExp(pattern, caseSensitive: false), '');
-    }
-    title = title.trim();
-
-    final sepIdx = title.indexOf(' - ');
-    if (sepIdx > 0 && sepIdx < title.length - 3) {
-      artist = title.substring(0, sepIdx).trim();
-      title = title.substring(sepIdx + 3).trim();
-
-      for (final pattern in noiseSuffixes) {
-        title = title.replaceAll(RegExp(pattern, caseSensitive: false), '');
-      }
-      title = title.trim();
-    }
-
-    artist = artist
-        .replaceAll(RegExp(r'\s*-\s*Topic$', caseSensitive: false), '')
-        .replaceAll(RegExp(r'\s*VEVO$', caseSensitive: false), '')
-        .replaceAll(RegExp(r'\s*Official$', caseSensitive: false), '')
-        .trim();
-
-    if (title.isEmpty) title = rawTitle.trim();
-
-    return (title: title, artist: artist);
-  }
-
   Future<void> _writeDownloadMetadata(
       DownloadTask task, String filePath) async {
     try {
@@ -495,7 +486,7 @@ class DownloaderService extends GetxController {
         }
       }
 
-      final cleaned = _cleanYouTubeTitle(task.title, task.author);
+      final cleaned = cleanYouTubeTitle(task.title, task.author);
 
       final metadata = Get.find<MetadataService>();
       if (metadata.get(filePath) == null) {
@@ -537,6 +528,7 @@ class DownloaderService extends GetxController {
       author: task.author,
       thumbnail: task.thumbnail,
       format: task.format,
+      durationSeconds: task.durationSeconds,
     )
       .._partPath = task._partPath
       .._resumeTag = task._resumeTag
@@ -609,4 +601,47 @@ class DownloaderService extends GetxController {
     if (!await d.exists()) await d.create(recursive: true);
     return d;
   }
+}
+
+({String title, String artist}) cleanYouTubeTitle(
+    String rawTitle, String channelName) {
+  String title = rawTitle.trim();
+  String artist = channelName.trim();
+
+  final noiseSuffixes = [
+    r'\s*[\(\[](Official Music Video|Official Video|Official Audio|Official Lyric Video|Official Lyrics|Lyric Video|Lyrics Video|Lyrics|Audio|Music Video|HD|HQ|4K|MV|Performance Video|Visualizer|Animated Video|Fan Made|Fan Video|Official Visualizer)[\)\]]',
+    r'\s*[\(\[]ft\.?.*?[\)\]]',
+    r'\s*[\(\[]feat\.?.*?[\)\]]',
+    r'\s*[\(\[]with\s.*?[\)\]]',
+    r'\s*[\(\[]prod\.?.*?[\)\]]',
+    r'\s+(ft|feat)\.?\s+.*$',
+    r'\s*[\(\[]\d{4}[\)\]]',
+    r'\s*\|\s*.*$',
+  ];
+
+  for (final pattern in noiseSuffixes) {
+    title = title.replaceAll(RegExp(pattern, caseSensitive: false), '');
+  }
+  title = title.trim();
+
+  final sepIdx = title.indexOf(' - ');
+  if (sepIdx > 0 && sepIdx < title.length - 3) {
+    artist = title.substring(0, sepIdx).trim();
+    title = title.substring(sepIdx + 3).trim();
+
+    for (final pattern in noiseSuffixes) {
+      title = title.replaceAll(RegExp(pattern, caseSensitive: false), '');
+    }
+    title = title.trim();
+  }
+
+  artist = artist
+      .replaceAll(RegExp(r'\s*-\s*Topic$', caseSensitive: false), '')
+      .replaceAll(RegExp(r'\s*VEVO$', caseSensitive: false), '')
+      .replaceAll(RegExp(r'\s*Official$', caseSensitive: false), '')
+      .trim();
+
+  if (title.isEmpty) title = rawTitle.trim();
+
+  return (title: title, artist: artist);
 }
