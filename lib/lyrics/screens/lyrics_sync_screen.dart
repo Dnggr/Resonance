@@ -283,10 +283,10 @@ class _LyricsSyncScreenState extends State<LyricsSyncScreen> {
             maxLines: null,
             expands: true,
             textAlignVertical: TextAlignVertical.top,
-            decoration: InputDecoration(
+            decoration: const InputDecoration(
               hintText:
                   'Paste plain lyrics here...\n\nOne line per lyric line.\nExample:\nLike I\'m gonna lose you\nI\'m gonna love you',
-              hintStyle: const TextStyle(
+              hintStyle: TextStyle(
                   color: AppTheme.ink24, fontSize: 13, height: 1.7),
               filled: true,
               fillColor: AppTheme.surface,
@@ -296,8 +296,8 @@ class _LyricsSyncScreenState extends State<LyricsSyncScreen> {
               focusedBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.zero,
                   borderSide:
-                      const BorderSide(color: AppTheme.primary, width: 3)),
-              contentPadding: const EdgeInsets.all(16),
+                      BorderSide(color: AppTheme.primary, width: 3)),
+              contentPadding: EdgeInsets.all(16),
             ),
           ),
         ),
