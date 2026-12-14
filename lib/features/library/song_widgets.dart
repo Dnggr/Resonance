@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import '../../core/services/listening.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/cyber.dart';
 import '../player/controllers/player_controller.dart';
@@ -30,78 +31,92 @@ class SongTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ctrl = Get.find<PlayerController>();
+    final listening = Get.find<ListeningService>();
     return Obx(() {
       final current = ctrl.isCurrentSong(song.path);
+      final favorite = listening.favorites.contains(song.path);
       final title = ctrl.titleOf(song);
       final artist = ctrl.artistOf(song);
       final tags = ctrl.tagsOf(song);
       final dur = tags != null && tags.durationMs > 0
           ? fmtDuration(Duration(milliseconds: tags.durationMs))
           : song.ext.toUpperCase();
-      return InkWell(
-        onTap: onTap,
-        onLongPress: onLongPress ?? () => showSongOptions(context, song),
-        child: Container(
-          height: songTileExtent,
-          padding: const EdgeInsets.only(right: 8),
-          decoration: BoxDecoration(
-            color: current ? AppTheme.primary.withValues(alpha: 0.08) : null,
-            border: const Border(bottom: BorderSide(color: AppTheme.ink10)),
-          ),
-          child: Row(children: [
-            Container(
-                width: 3,
-                height: double.infinity,
-                color: current ? AppTheme.primary : Colors.transparent),
-            if (number != null)
-              SizedBox(
-                width: 44,
-                child: Center(
-                  child: current && ctrl.isPlaying.value
-                      ? const Icon(Icons.graphic_eq_sharp,
-                          color: AppTheme.primary, size: 18)
-                      : Text(number!.toString().padLeft(2, '0'),
-                          style: AppTheme.label.copyWith(
-                              color: current ? AppTheme.primary : AppTheme.ink38)),
-                ),
-              )
-            else
-              const SizedBox(width: 13),
-            if (showArt) ...[
-              ArtThumb(path: song.path, size: 44, active: current),
-              const SizedBox(width: 12),
-            ],
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Text(title,
-                      style: TextStyle(
-                          color: current ? AppTheme.primary : AppTheme.ink,
-                          fontWeight: FontWeight.w600,
-                          fontSize: 15,
-                          letterSpacing: -0.2),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis),
-                  const SizedBox(height: 3),
-                  Text((detail ?? artist).toUpperCase(),
-                      style: const TextStyle(
-                          fontFamily: AppTheme.mono,
-                          color: AppTheme.ink54,
-                          fontSize: 10,
-                          letterSpacing: 0.6),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis),
-                ],
-              ),
+      return SwipeActions(
+        id: '${song.path}#$number',
+        onRight: () => ctrl.addToPlayNext(song),
+        onLeft: () => ctrl.addToQueueEnd(song),
+        child: InkWell(
+          onTap: onTap,
+          onLongPress: onLongPress ?? () => showSongOptions(context, song),
+          child: Container(
+            height: songTileExtent,
+            padding: const EdgeInsets.only(right: 8),
+            decoration: BoxDecoration(
+              color: current ? AppTheme.primary.withValues(alpha: 0.08) : null,
+              border: const Border(bottom: BorderSide(color: AppTheme.ink10)),
             ),
-            const SizedBox(width: 8),
-            Text(dur,
-                style: AppTheme.label.copyWith(
-                    color: AppTheme.ink38, fontSize: 10, letterSpacing: 0.5)),
-            const SizedBox(width: 4),
-          ]),
+            child: Row(children: [
+              Container(
+                  width: 3,
+                  height: double.infinity,
+                  color: current ? AppTheme.primary : Colors.transparent),
+              if (number != null)
+                SizedBox(
+                  width: 44,
+                  child: Center(
+                    child: current && ctrl.isPlaying.value
+                        ? const Icon(Icons.graphic_eq_sharp,
+                            color: AppTheme.primary, size: 18)
+                        : Text(number!.toString().padLeft(2, '0'),
+                            style: AppTheme.label.copyWith(
+                                color: current
+                                    ? AppTheme.primary
+                                    : AppTheme.ink38)),
+                  ),
+                )
+              else
+                const SizedBox(width: 13),
+              if (showArt) ...[
+                ArtThumb(path: song.path, size: 44, active: current),
+                const SizedBox(width: 12),
+              ],
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(title,
+                        style: TextStyle(
+                            color: current ? AppTheme.primary : AppTheme.ink,
+                            fontWeight: FontWeight.w600,
+                            fontSize: 15,
+                            letterSpacing: -0.2),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis),
+                    const SizedBox(height: 3),
+                    Text((detail ?? artist).toUpperCase(),
+                        style: const TextStyle(
+                            fontFamily: AppTheme.mono,
+                            color: AppTheme.ink54,
+                            fontSize: 10,
+                            letterSpacing: 0.6),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              if (favorite) ...[
+                const Icon(Icons.favorite_sharp,
+                    color: AppTheme.primary, size: 12),
+                const SizedBox(width: 6),
+              ],
+              Text(dur,
+                  style: AppTheme.label.copyWith(
+                      color: AppTheme.ink38, fontSize: 10, letterSpacing: 0.5)),
+              const SizedBox(width: 4),
+            ]),
+          ),
         ),
       );
     });
@@ -125,6 +140,20 @@ void showSongOptions(BuildContext context, SongFile song) {
             mainAxisSize: MainAxisSize.min,
             children: [
               SheetHeader(ctrl.titleOf(song), subtitle: '$artist · $album'),
+              Builder(builder: (_) {
+                final listening = Get.find<ListeningService>();
+                final fav = listening.isFavorite(song.path);
+                return SheetAction(
+                  icon:
+                      fav ? Icons.favorite_sharp : Icons.favorite_border_sharp,
+                  label: fav ? 'Remove from favorites' : 'Add to favorites',
+                  onTap: () {
+                    Navigator.of(sheet).pop();
+                    Haptics.thud();
+                    listening.toggleFavorite(song.path);
+                  },
+                );
+              }),
               SheetAction(
                 icon: Icons.queue_play_next_sharp,
                 label: 'Play next',
@@ -221,10 +250,12 @@ void showAddToPlaylist(BuildContext context, String songPath) {
                   color: AppTheme.yellow,
                   onTap: () async {
                     Navigator.of(sheet).pop();
-                    final name = await promptText(context, 'New playlist', 'Name');
+                    final name =
+                        await promptText(context, 'New playlist', 'Name');
                     if (name == null) return;
                     plCtrl.createPlaylist(name);
-                    final matches = plCtrl.playlists.where((p) => p.name == name);
+                    final matches =
+                        plCtrl.playlists.where((p) => p.name == name);
                     final created = matches.isEmpty ? null : matches.last;
                     if (created != null) {
                       plCtrl.addSongToPlaylist(created.id, songPath);
@@ -263,11 +294,13 @@ Future<String?> promptText(BuildContext context, String title, String hint,
         autofocus: true,
         style: const TextStyle(color: AppTheme.ink),
         decoration: InputDecoration(hintText: hint),
-        onSubmitted: (v) => Navigator.of(d).pop(v.trim().isEmpty ? null : v.trim()),
+        onSubmitted: (v) =>
+            Navigator.of(d).pop(v.trim().isEmpty ? null : v.trim()),
       ),
       actions: [
         TextButton(
-            onPressed: () => Navigator.of(d).pop(), child: const Text('CANCEL')),
+            onPressed: () => Navigator.of(d).pop(),
+            child: const Text('CANCEL')),
         ElevatedButton(
             onPressed: () => Navigator.of(d)
                 .pop(c.text.trim().isEmpty ? null : c.text.trim()),

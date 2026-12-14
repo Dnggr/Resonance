@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import '../services/library_service.dart';
 import '../services/metadata_service.dart';
@@ -238,6 +239,18 @@ class _GridPainter extends CustomPainter {
 }
 
 /// Hardware-style key: outline, fills neon when active, presses in.
+/// Short vibrations so controls feel physical.
+abstract final class Haptics {
+  /// Pressing a key.
+  static void tap() => HapticFeedback.lightImpact();
+
+  /// Crossing a step: a skip, a seek, a swipe.
+  static void tick() => HapticFeedback.selectionClick();
+
+  /// A gesture that did something lasting: queued a song, favorited it.
+  static void thud() => HapticFeedback.mediumImpact();
+}
+
 class CyberKey extends StatefulWidget {
   final IconData icon;
   final VoidCallback onTap;
@@ -280,7 +293,10 @@ class _CyberKeyState extends State<CyberKey> {
       onTapDown: (_) => setState(() => _down = true),
       onTapCancel: () => setState(() => _down = false),
       onTapUp: (_) => setState(() => _down = false),
-      onTap: widget.onTap,
+      onTap: () {
+        Haptics.tap();
+        widget.onTap();
+      },
       child: AnimatedScale(
         scale: _down ? 0.92 : 1,
         duration: const Duration(milliseconds: 80),
@@ -408,4 +424,58 @@ String fmtDuration(Duration d) {
   final m = d.inMinutes.remainder(60).toString().padLeft(2, '0');
   final s = d.inSeconds.remainder(60).toString().padLeft(2, '0');
   return h > 0 ? '$h:$m:$s' : '$m:$s';
+}
+
+/// A row you can swipe right or left to run an action. The row springs back;
+/// nothing is removed.
+class SwipeActions extends StatelessWidget {
+  final String id;
+  final Widget child;
+  final VoidCallback onRight;
+  final VoidCallback onLeft;
+  final String rightLabel;
+  final String leftLabel;
+  const SwipeActions({
+    super.key,
+    required this.id,
+    required this.child,
+    required this.onRight,
+    required this.onLeft,
+    this.rightLabel = 'PLAY NEXT',
+    this.leftLabel = 'QUEUE',
+  });
+
+  Widget _bg(String label, IconData icon, Color color, Alignment align) =>
+      Container(
+        color: color.withValues(alpha: 0.18),
+        alignment: align,
+        padding: const EdgeInsets.symmetric(horizontal: 20),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(icon, color: color, size: 18),
+          const SizedBox(width: 8),
+          Text(label, style: AppTheme.label.copyWith(color: color)),
+        ]),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    return Dismissible(
+      key: ValueKey('swipe-$id'),
+      direction: DismissDirection.horizontal,
+      dismissThresholds: const {
+        DismissDirection.startToEnd: 0.3,
+        DismissDirection.endToStart: 0.3,
+      },
+      background: _bg(rightLabel, Icons.queue_play_next_sharp, AppTheme.cyan,
+          Alignment.centerLeft),
+      secondaryBackground: _bg(leftLabel, Icons.playlist_add_sharp,
+          AppTheme.yellow, Alignment.centerRight),
+      confirmDismiss: (dir) async {
+        Haptics.thud();
+        dir == DismissDirection.startToEnd ? onRight() : onLeft();
+        return false;
+      },
+      child: child,
+    );
+  }
 }

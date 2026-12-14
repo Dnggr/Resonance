@@ -4,11 +4,13 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/cyber.dart';
 import '../../equalizer/screens/equalizer_screen.dart';
 import '../../library/screens/collection_screen.dart';
+import '../../library/screens/for_you_screen.dart';
 import '../../library/song_widgets.dart';
 import '../../playlist/screens/playlist_screen.dart';
 import '../controllers/player_controller.dart';
+import 'now_playing_screen.dart' show nowPlayingArtTag;
 
-/// Library home: Songs / Albums / Artists / Genres / Folders.
+/// Library home: For You / Songs / Albums / Artists / Genres / Folders.
 class PlayerScreen extends StatefulWidget {
   const PlayerScreen({super.key});
   @override
@@ -17,7 +19,7 @@ class PlayerScreen extends StatefulWidget {
 
 class _PlayerScreenState extends State<PlayerScreen>
     with SingleTickerProviderStateMixin {
-  static const _tabs = ['Songs', 'Albums', 'Artists', 'Genres', 'Folders'];
+  static const _tabs = ['For You', 'Songs', 'Albums', 'Artists', 'Genres', 'Folders'];
   late final TabController _tabCtrl = TabController(length: _tabs.length, vsync: this);
   final TextEditingController _searchCtrl = TextEditingController();
   final FocusNode _searchFocus = FocusNode();
@@ -34,7 +36,7 @@ class _PlayerScreenState extends State<PlayerScreen>
   void _toggleSearch(PlayerController ctrl) {
     setState(() => _searching = !_searching);
     if (_searching) {
-      _tabCtrl.animateTo(0);
+      _tabCtrl.animateTo(_tabs.indexOf('Songs'));
       _searchFocus.requestFocus();
     } else {
       _searchCtrl.clear();
@@ -83,7 +85,13 @@ class _PlayerScreenState extends State<PlayerScreen>
                 return const _Scanning();
               }
               if (ctrl.songs.isEmpty) return _Empty(ctrl: ctrl);
-              return TabBarView(controller: _tabCtrl, children: [
+              // Tabs change by tapping the bar only: a sideways swipe on a
+              // song row means play next / queue, never "next tab".
+              return TabBarView(
+                  controller: _tabCtrl,
+                  physics: const NeverScrollableScrollPhysics(),
+                  children: [
+                ForYouTab(ctrl: ctrl),
                 _SongsTab(ctrl: ctrl),
                 _AlbumsTab(ctrl: ctrl),
                 _GroupTab(ctrl: ctrl, kind: CollectionKind.artist),
@@ -613,12 +621,21 @@ class MiniPlayer extends StatelessWidget {
       return GestureDetector(
         onTap: openNowPlaying,
         onVerticalDragEnd: (d) {
-          if ((d.primaryVelocity ?? 0) < -300) openNowPlaying();
+          if ((d.primaryVelocity ?? 0) < -300) {
+            Haptics.tick();
+            openNowPlaying();
+          }
         },
         onHorizontalDragEnd: (d) {
           final v = d.primaryVelocity ?? 0;
-          if (v < -300) ctrl.playNext();
-          if (v > 300) ctrl.playPrev();
+          if (v < -300) {
+            Haptics.tick();
+            ctrl.playNext();
+          }
+          if (v > 300) {
+            Haptics.tick();
+            ctrl.playPrev();
+          }
         },
         child: Container(
           decoration: const BoxDecoration(
@@ -641,7 +658,10 @@ class MiniPlayer extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
               child: Row(children: [
-                ArtThumb(path: song.path, size: 44, active: true),
+                Hero(
+                  tag: nowPlayingArtTag,
+                  child: ArtThumb(path: song.path, size: 44, active: true),
+                ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(
@@ -674,7 +694,10 @@ class MiniPlayer extends StatelessWidget {
                 ),
                 IconButton(
                   icon: const Icon(Icons.skip_next_sharp),
-                  onPressed: ctrl.playNext,
+                  onPressed: () {
+                    Haptics.tap();
+                    ctrl.playNext();
+                  },
                 ),
               ]),
             ),

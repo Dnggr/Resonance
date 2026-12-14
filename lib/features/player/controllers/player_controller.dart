@@ -15,6 +15,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/services/audio_handler.dart';
 import '../../../core/services/library_service.dart';
 import '../../../core/services/metadata_service.dart';
+import '../../../core/services/listening.dart';
 import '../../equalizer/controllers/equalizer_controller.dart';
 import '../../playlist/controllers/playlist_controller.dart';
 import '../../../core/utils/audio_files.dart';
@@ -126,6 +127,10 @@ class PlayerController extends GetxController {
 
   final Set<String> _hidden = {};
   final RxInt hiddenCount = 0.obs;
+
+  ListeningService? get _listening =>
+      Get.isRegistered<ListeningService>() ? Get.find<ListeningService>() : null;
+  final PlayCounter _playCounter = PlayCounter();
 
   MetadataService? get _meta =>
       Get.isRegistered<MetadataService>() ? Get.find<MetadataService>() : null;
@@ -605,7 +610,10 @@ class PlayerController extends GetxController {
       return;
     }
     final currentPath = currentSong?.path;
-    if (song.path == currentPath) return;
+    if (song.path == currentPath) {
+      _toast('NOW PLAYING', titleOf(song));
+      return;
+    }
 
     final newQueue = queue.where((s) => s.path != song.path).toList();
     final currentIdx = newQueue.indexWhere((s) => s.path == currentPath);
@@ -619,7 +627,10 @@ class PlayerController extends GetxController {
       playList([song], 0, 'Library');
       return;
     }
-    if (queue.any((s) => s.path == song.path)) return;
+    if (queue.any((s) => s.path == song.path)) {
+      _toast('ALREADY QUEUED', titleOf(song));
+      return;
+    }
     _updateQueue([...queue, song]);
     _toast('QUEUED', titleOf(song));
   }
@@ -711,6 +722,8 @@ class PlayerController extends GetxController {
     _cancelFade();
     _setVolumeNow(1);
     position.value = startAt ?? Duration.zero;
+    _playCounter.reset(
+        resumed: resumedPath(song.path, startAt, duration.value));
 
     final next = _peekNext();
     _nextPath = next?.path;
@@ -774,6 +787,7 @@ class PlayerController extends GetxController {
       }
       _nextPath = null;
       position.value = Duration.zero;
+      _playCounter.reset();
       unawaited(_publishNowPlaying(song));
       _saveSession();
       _fadeIn();
@@ -806,6 +820,12 @@ class PlayerController extends GetxController {
 
   void _onPosition(Duration p) {
     if (_pendingStart != null) return;
+    final playing = currentSong;
+    if (playing != null && player.currentIndex == 0) {
+      final counted = _playCounter.onPosition(
+          playing.path, p, player.duration ?? Duration.zero);
+      if (counted != null) _listening?.recordPlay(counted);
+    }
     final now = DateTime.now();
     if (now.difference(_lastPositionUpdate).inMilliseconds >= 200) {
       position.value = p;
