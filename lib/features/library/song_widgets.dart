@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import '../../core/services/auto_info.dart';
 import '../../core/services/listening.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/cyber.dart';
@@ -7,6 +8,7 @@ import '../player/controllers/player_controller.dart';
 import '../player/screens/now_playing_screen.dart';
 import '../playlist/controllers/playlist_controller.dart';
 import 'screens/collection_screen.dart';
+import 'screens/fix_info_screen.dart';
 
 const songTileExtent = 64.0;
 
@@ -198,6 +200,27 @@ void showSongOptions(BuildContext context, SongFile song) {
                   onTap: () {
                     Navigator.of(sheet).pop();
                     openCollection(CollectionKind.artist, artist);
+                  },
+                ),
+              SheetAction(
+                icon: Icons.travel_explore_sharp,
+                label: 'Find info online',
+                hint: 'Artwork, title, artist, album, genre',
+                color: AppTheme.yellow,
+                onTap: () {
+                  Navigator.of(sheet).pop();
+                  showFindInfo(context, song);
+                },
+              ),
+              if (Get.find<AutoInfoService>().entry(song.path)?['state'] == 'applied')
+                SheetAction(
+                  icon: Icons.undo_sharp,
+                  label: 'Undo auto-fix',
+                  hint: 'Back to the file name and tags',
+                  color: AppTheme.ink54,
+                  onTap: () {
+                    Navigator.of(sheet).pop();
+                    Get.find<AutoInfoService>().undo(song.path);
                   },
                 ),
               SheetAction(

@@ -33,6 +33,8 @@ class MetadataService extends GetxController {
 
   final Map<String, TidyName> _tidyCache = {};
   TidyName _tidy(String raw) => _tidyCache.putIfAbsent(raw, () => tidyName(raw));
+  final Map<String, bool> _messyCache = {};
+  bool _messy(String raw) => _messyCache.putIfAbsent(raw, () => looksMessy(raw));
 
   /// Title tag, or the file name when there's no title tag.
   String _rawName(String filePath) =>
@@ -44,7 +46,7 @@ class MetadataService extends GetxController {
     final t = tags(filePath);
     return _clean(t?.artist) != null &&
         _clean(t?.title) != null &&
-        !looksMessy(t!.title!);
+        !_messy(t!.title!);
   }
 
   LibraryService? get _lib =>

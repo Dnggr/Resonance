@@ -4,6 +4,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/cyber.dart';
 import '../../equalizer/screens/equalizer_screen.dart';
 import '../../library/screens/collection_screen.dart';
+import '../../library/screens/fix_info_screen.dart';
 import '../../library/screens/for_you_screen.dart';
 import '../../library/song_widgets.dart';
 import '../../playlist/screens/playlist_screen.dart';
@@ -156,6 +157,8 @@ class _PlayerScreenState extends State<PlayerScreen>
                 Get.to(() => const PlaylistScreen());
               case 'refresh':
                 ctrl.loadSongs();
+              case 'fix':
+                openFixInfo();
               case 'hidden':
                 _confirmUnhide(ctrl);
             }
@@ -163,6 +166,7 @@ class _PlayerScreenState extends State<PlayerScreen>
           itemBuilder: (_) => [
             const PopupMenuItem(value: 'shuffle', child: Text('Shuffle all')),
             const PopupMenuItem(value: 'playlists', child: Text('Playlists')),
+            const PopupMenuItem(value: 'fix', child: Text('Fix song info')),
             const PopupMenuItem(value: 'refresh', child: Text('Rescan library')),
             if (ctrl.hiddenCount.value > 0)
               PopupMenuItem(
