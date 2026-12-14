@@ -160,4 +160,33 @@ void main() {
       await dir.delete(recursive: true);
     });
   });
+
+  group('short clips', () {
+    test('a 3-second clip on repeat counts each loop', () {
+      const clip = Duration(seconds: 3);
+      final c = PlayCounter();
+      expect(c.onPosition('/c', const Duration(milliseconds: 1600), clip), '/c');
+      c.onPosition('/c', const Duration(milliseconds: 2900), clip);
+      c.onPosition('/c', const Duration(milliseconds: 100), clip);
+      expect(c.onPosition('/c', const Duration(milliseconds: 1600), clip), '/c');
+    });
+
+    test('rewinding to just below the threshold does not count again', () {
+      final c = PlayCounter();
+      const four = Duration(minutes: 4);
+      expect(c.onPosition('/a', const Duration(seconds: 31), four), '/a');
+      c.onPosition('/a', const Duration(seconds: 35), four);
+      c.onPosition('/a', const Duration(seconds: 25), four);
+      expect(c.onPosition('/a', const Duration(seconds: 31), four), isNull);
+    });
+  });
+
+  test('position jitter on a tiny clip does not count it twice', () {
+    const clip = Duration(seconds: 3);
+    final c = PlayCounter();
+    expect(c.onPosition('/c', const Duration(milliseconds: 1550), clip), '/c');
+    c.onPosition('/c', const Duration(milliseconds: 1450), clip);
+    expect(c.onPosition('/c', const Duration(milliseconds: 1600), clip), isNull);
+  });
 }
+

@@ -6,12 +6,24 @@ import '../../../core/widgets/cyber.dart';
 import '../../player/controllers/player_controller.dart';
 import '../song_widgets.dart';
 
-/// Songs for [kind], resolved from the current library.
-List<SongFile> smartSongs(SmartList kind, PlayerController ctrl, ListeningService svc) {
+/// Songs for each of [kinds], resolved from the current library. The
+/// library lookups are built once and shared by every list.
+Map<SmartList, List<SongFile>> smartSongs(
+    Iterable<SmartList> kinds, PlayerController ctrl, ListeningService svc) {
   final byPath = {for (final s in ctrl.songs) s.path: s};
-  final paths = smartPaths(kind, svc.stats, svc.favorites.toSet(),
-      ctrl.songs.map((s) => s.path).toList(), DateTime.now());
-  return [for (final p in paths) byPath[p]!];
+  final paths = byPath.keys.toList();
+  final pathSet = byPath.keys.toSet();
+  final stats = svc.stats;
+  final favorites = svc.favorites.toSet();
+  final now = DateTime.now();
+  return {
+    for (final kind in kinds)
+      kind: [
+        for (final p in smartPaths(kind, stats, favorites, paths, now,
+            librarySet: pathSet))
+          byPath[p]!
+      ],
+  };
 }
 
 void _play(PlayerController ctrl, List<SongFile> songs, int index, String source) {
@@ -38,7 +50,7 @@ class ForYouTab extends StatelessWidget {
     return Obx(() {
       ctrl.songs.length;
       svc.favorites.length;
-      final lists = {for (final k in SmartList.values) k: smartSongs(k, ctrl, svc)};
+      final lists = smartSongs(SmartList.values, ctrl, svc);
       final fresh = lists[SmartList.recent]!.isEmpty && lists[SmartList.favorites]!.isEmpty;
       return ListView(padding: const EdgeInsets.only(bottom: 24), children: [
         if (fresh)
@@ -165,13 +177,13 @@ class SmartListScreen extends StatelessWidget {
         child: Obx(() {
           ctrl.songs.length;
           svc.favorites.length;
-          final songs = smartSongs(kind, ctrl, svc);
+          final songs = smartSongs([kind], ctrl, svc)[kind]!;
           return CustomScrollView(slivers: [
             SliverToBoxAdapter(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(8, 4, 8, 0),
                 child: Row(children: [
-                  IconButton(icon: const Icon(Icons.arrow_back_sharp), onPressed: Get.back),
+                  IconButton(icon: const Icon(Icons.arrow_back_sharp), onPressed: () => closeScreen(context)),
                   const Spacer(),
                   Text('FOR YOU', style: AppTheme.label.copyWith(color: AppTheme.primary)),
                   const SizedBox(width: 12),

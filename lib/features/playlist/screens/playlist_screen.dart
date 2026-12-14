@@ -3,6 +3,7 @@ import 'package:get/get.dart';
 import '../../../core/services/metadata_service.dart';
 import '../../../core/utils/audio_files.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/cyber.dart' show closeScreen;
 import '../controllers/playlist_controller.dart';
 import '../../player/controllers/player_controller.dart';
 import '../../player/screens/now_playing_screen.dart';
@@ -22,7 +23,7 @@ class PlaylistScreen extends StatelessWidget {
             style: TextStyle(color: AppTheme.ink, fontWeight: FontWeight.bold)),
         leading: IconButton(
           icon: const Icon(Icons.arrow_back_ios_new_sharp, color: AppTheme.ink),
-          onPressed: () => Get.back(),
+          onPressed: () => closeScreen(context),
         ),
         actions: [
           IconButton(
@@ -151,7 +152,7 @@ class PlaylistScreen extends StatelessWidget {
     final tc = TextEditingController();
     showDialog(
       context: context,
-      builder: (_) => AlertDialog(
+      builder: (dialog) => AlertDialog(
         backgroundColor: AppTheme.surface,
         title:
             const Text('New Playlist', style: TextStyle(color: AppTheme.ink)),
@@ -170,14 +171,14 @@ class PlaylistScreen extends StatelessWidget {
         ),
         actions: [
           TextButton(
-              onPressed: () => Get.back(),
+              onPressed: () => Navigator.of(dialog).pop(),
               child: const Text('Cancel',
                   style: TextStyle(color: AppTheme.ink38))),
           TextButton(
             onPressed: () {
               if (tc.text.trim().isNotEmpty) {
                 plCtrl.createPlaylist(tc.text.trim());
-                Get.back();
+                Navigator.of(dialog).pop();
               }
             },
             child: const Text('Create', style: TextStyle(color: AppTheme.ink)),
@@ -192,7 +193,7 @@ class PlaylistScreen extends StatelessWidget {
     final tc = TextEditingController(text: current);
     showDialog(
       context: context,
-      builder: (_) => AlertDialog(
+      builder: (dialog) => AlertDialog(
         backgroundColor: AppTheme.surface,
         title: const Text('Rename', style: TextStyle(color: AppTheme.ink)),
         content: TextField(
@@ -208,14 +209,14 @@ class PlaylistScreen extends StatelessWidget {
         ),
         actions: [
           TextButton(
-              onPressed: () => Get.back(),
+              onPressed: () => Navigator.of(dialog).pop(),
               child: const Text('Cancel',
                   style: TextStyle(color: AppTheme.ink38))),
           TextButton(
             onPressed: () {
               if (tc.text.trim().isNotEmpty) {
                 plCtrl.renamePlaylist(id, tc.text.trim());
-                Get.back();
+                Navigator.of(dialog).pop();
               }
             },
             child: const Text('Save', style: TextStyle(color: AppTheme.ink)),
@@ -253,7 +254,7 @@ class PlaylistDetailScreen extends StatelessWidget {
           leading: IconButton(
             icon:
                 const Icon(Icons.arrow_back_ios_new_sharp, color: AppTheme.ink),
-            onPressed: () => Get.back(),
+            onPressed: () => closeScreen(context),
           ),
         ),
         body: pl.songPaths.isEmpty

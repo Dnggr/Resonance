@@ -494,7 +494,8 @@ class PlayerController extends GetxController {
       await _lib?.refreshTags();
       songs.assignAll(sorted(scanned));
       _applyFilter();
-      if (Get.isRegistered<PlaylistController>()) {
+      unawaited(_pruneAfterScan(scanned));
+      if (Get.isRegistered<PlaylistController>() && await _hasLibraryAccess()) {
         Get.find<PlaylistController>().pruneMissingSongs();
       }
     } catch (e) {
@@ -532,6 +533,7 @@ class PlayerController extends GetxController {
       await _lib?.refreshTags();
       songs.assignAll(sorted(scanned));
       _applyFilter();
+      unawaited(_pruneAfterScan(scanned));
     } catch (e) {
       error.value = 'Could not load songs: $e';
     } finally {
@@ -821,7 +823,11 @@ class PlayerController extends GetxController {
   void _onPosition(Duration p) {
     if (_pendingStart != null) return;
     final playing = currentSong;
-    if (playing != null && player.currentIndex == 0) {
+    // currentSong flips on a skip before the new source loads; only credit
+    // the song whose audio is actually producing this position.
+    if (playing != null &&
+        player.currentIndex == 0 &&
+        player.sequenceState?.currentSource?.tag == playing.path) {
       final counted = _playCounter.onPosition(
           playing.path, p, player.duration ?? Duration.zero);
       if (counted != null) _listening?.recordPlay(counted);
@@ -1103,6 +1109,20 @@ class PlayerController extends GetxController {
   }
 
   // ───────────────────────── storage ─────────────────────────
+
+  /// Without storage permission Android hides music files from the app, so
+  /// they look deleted. Never forget anything unless access is granted.
+  Future<bool> _hasLibraryAccess() async =>
+      await Permission.audio.isGranted || await Permission.storage.isGranted;
+
+  Future<void> _pruneAfterScan(List<SongFile> scanned) async {
+    try {
+      if (!await _hasLibraryAccess()) return;
+      await _listening?.pruneMissing(scanned.map((s) => s.path).toSet());
+    } catch (e) {
+      debugPrint('Prune after scan failed (non-fatal): $e');
+    }
+  }
 
   Future<void> _requestPermissions() async {
     await Permission.audio.request();

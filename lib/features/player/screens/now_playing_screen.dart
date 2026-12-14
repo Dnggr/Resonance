@@ -105,7 +105,7 @@ class _TopBar extends StatelessWidget {
       child: Row(children: [
         IconButton(
           icon: const Icon(Icons.keyboard_arrow_down_sharp, size: 30),
-          onPressed: Get.back,
+          onPressed: () => closeScreen(context),
         ),
         Expanded(
           child: Obx(() => Column(children: [
@@ -364,6 +364,7 @@ class _PlayerPage extends StatefulWidget {
 
 class _PlayerPageState extends State<_PlayerPage> {
   double _dx = 0;
+  double _dy = 0;
   Offset? _tapAt;
   ArtZone? _flash;
   bool _flashFavorite = false;
@@ -453,10 +454,13 @@ class _PlayerPageState extends State<_PlayerPage> {
               child: GestureDetector(
                 onHorizontalDragUpdate: (d) => setState(() => _dx += d.delta.dx),
                 onHorizontalDragEnd: (d) => _onDragEnd(d, box.maxWidth),
+                onVerticalDragStart: (_) => _dy = 0,
+                onVerticalDragUpdate: (d) => _dy += d.delta.dy,
                 onVerticalDragEnd: (d) {
-                  if ((d.primaryVelocity ?? 0) > 500) {
+                  if (shouldCloseOnSwipe(
+                      distance: _dy, velocity: d.primaryVelocity ?? 0)) {
                     Haptics.tick();
-                    Get.back();
+                    closeScreen(context);
                   }
                 },
                 onDoubleTapDown: (d) => _tapAt = d.localPosition,

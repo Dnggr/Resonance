@@ -64,7 +64,7 @@ class CollectionScreen extends StatelessWidget {
                 child: Row(children: [
                   IconButton(
                       icon: const Icon(Icons.arrow_back_sharp),
-                      onPressed: Get.back),
+                      onPressed: () => closeScreen(context)),
                   const Spacer(),
                   Text(kind.label.toUpperCase(),
                       style: AppTheme.label.copyWith(color: AppTheme.primary)),

@@ -1,8 +1,9 @@
-import 'dart:convert';
+import 'dart:io';
 import 'dart:math';
 
 import 'package:get/get.dart';
 import 'package:hive/hive.dart';
+import '../utils/hive_keys.dart';
 
 /// How often a song was played and when it was last played.
 class PlayStat {
@@ -19,9 +20,11 @@ Duration playThreshold(Duration total) {
   return half < cap ? half : cap;
 }
 
-/// The position jumped back (a repeat-one loop or a restart): count again.
+/// Playback went back to the very start (a repeat-one loop or a restart),
+/// so the next listen counts again. Works for clips of any length.
 bool shouldResetCount(Duration previous, Duration now) =>
-    now < previous - const Duration(seconds: 5);
+    now <= const Duration(seconds: 2) &&
+    previous - now > const Duration(milliseconds: 500);
 
 /// Decides when the song that is playing has earned a play.
 class PlayCounter {
@@ -106,8 +109,9 @@ extension SmartListLabel on SmartList {
 /// for favorites). Rediscover is shuffled with a per-day seed so it doesn't
 /// reshuffle while you browse.
 List<String> smartPaths(SmartList kind, Map<String, PlayStat> stats,
-    Set<String> favorites, List<String> library, DateTime now) {
-  final inLibrary = library.toSet();
+    Set<String> favorites, List<String> library, DateTime now,
+    {Set<String>? librarySet}) {
+  final inLibrary = librarySet ?? library.toSet();
   return switch (kind) {
     SmartList.favorites => library.where(favorites.contains).toList(),
     SmartList.recent => recentPaths(stats, inLibrary),
@@ -116,17 +120,6 @@ List<String> smartPaths(SmartList kind, Map<String, PlayStat> stats,
         Random(DateTime(now.year, now.month, now.day).millisecondsSinceEpoch ~/
             Duration.millisecondsPerDay)),
   };
-}
-
-/// Hive keys are limited to 255 bytes, which long non-ASCII paths exceed, so
-/// plays are keyed by a 64-bit FNV-1a hash and the path is kept in the value.
-String playKey(String path) {
-  var h = 0xcbf29ce484222325;
-  for (final b in utf8.encode(path)) {
-    h ^= b;
-    h *= 0x100000001b3;
-  }
-  return h.toUnsigned(64).toRadixString(16).padLeft(16, '0');
 }
 
 /// Favorites and play history, kept in Hive.
@@ -161,7 +154,7 @@ class ListeningService extends GetxService {
   void recordPlay(String path) {
     final box = _plays;
     if (box == null) return;
-    final key = playKey(path);
+    final key = safeKey(path);
     final old = box.get(key);
     final count = old is Map ? (old['c'] as int? ?? 0) : 0;
     box.put(key, {
@@ -170,6 +163,64 @@ class ListeningService extends GetxService {
       'l': DateTime.now().millisecondsSinceEpoch,
     });
     revision.value++;
+  }
+
+  /// Forgets favorites and plays for files that were deleted. [library] is
+  /// the latest scan. A path counts as missing only if the scan missed it,
+  /// the file is gone and its folder still exists (an unmounted SD card is
+  /// left alone). It is forgotten only after being missing in 3 scans spread
+  /// over 7+ days, so a brief glitch (a permission hiccup, a tag editor
+  /// rewriting the file) never costs data. An empty scan does nothing.
+  Future<void> pruneMissing(Set<String> library, {DateTime? now}) async {
+    if (library.isEmpty) return;
+    final at = (now ?? DateTime.now()).millisecondsSinceEpoch;
+    bool gone(String path) {
+      if (library.contains(path) || File(path).existsSync()) return false;
+      return File(path).parent.existsSync();
+    }
+
+    final box = _plays;
+    final playKeys = <String, Object>{};
+    if (box != null) {
+      for (final key in box.keys) {
+        if (box.get(key) case {'p': final String path}) playKeys[path] = key;
+      }
+    }
+    final saved = _settings?.get('prune.strikes');
+    final strikes = <String, List<int>>{
+      if (saved is Map)
+        for (final e in saved.entries)
+          if (e.key is String && e.value is List)
+            e.key as String: (e.value as List).whereType<int>().toList(),
+    };
+    final next = <String, List<int>>{};
+    final forget = <String>[];
+    for (final path in {...favorites, ...playKeys.keys}) {
+      if (!gone(path)) continue;
+      final old = strikes[path];
+      final first = old != null && old.length == 2 ? old[0] : at;
+      final count = (old != null && old.length == 2 ? old[1] : 0) + 1;
+      if (count >= 3 && at - first >= const Duration(days: 7).inMilliseconds) {
+        forget.add(path);
+      } else {
+        next[path] = [first, count];
+      }
+    }
+    await _settings?.put('prune.strikes', next);
+    if (forget.isEmpty) return;
+    final staleFavs = forget.where(favorites.contains).toList();
+    if (staleFavs.isNotEmpty) {
+      favorites.removeAll(staleFavs);
+      await _settings?.put('library.favorites', favorites.toList());
+    }
+    final staleKeys = [
+      for (final p in forget)
+        if (playKeys[p] case final Object k) k
+    ];
+    if (box != null && staleKeys.isNotEmpty) {
+      await box.deleteAll(staleKeys);
+      revision.value++;
+    }
   }
 
   Map<String, PlayStat>? _statsCache;
