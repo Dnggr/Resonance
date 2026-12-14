@@ -26,32 +26,34 @@ jobs:
           AUTH="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
           git config --global http.https://github.com/.extraheader "$AUTH"
           REPO="https://github.com/${GITHUB_REPOSITORY}.git"
+          export REPO
+          cat > /tmp/build.sh <<'SH'
+          set -euo pipefail
+          echo "== clone"
+          git clone --depth 1 --branch main "$REPO" src
+          echo "== flutter"
+          git -c http.https://github.com/.extraheader= clone --depth 1 --branch 3.50.3 https://github.com/flutter/flutter.git "$HOME/flutter"
+          export PATH="$HOME/flutter/bin:$PATH"
+          export JAVA_HOME="${JAVA_HOME_17_X64:-$JAVA_HOME}"
+          cd src
+          flutter --version
+          echo "== pub get"
+          flutter pub get
+          echo "== test"
+          flutter test
+          echo "== build"
+          flutter build apk --release
+          echo "== commit"
+          mkdir -p apk
+          cp build/app/outputs/flutter-apk/app-release.apk apk/resonance.apk
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add apk/resonance.apk
+          git commit -m "Build APK for ${GITHUB_SHA::7}"
+          git push origin HEAD:main
+          SH
           status=0
-          (
-            set -euo pipefail
-            echo "== clone"
-            git clone --depth 1 --branch main "$REPO" src
-            echo "== flutter"
-            git -c http.https://github.com/.extraheader= clone --depth 1 --branch 3.50.3 https://github.com/flutter/flutter.git "$HOME/flutter"
-            export PATH="$HOME/flutter/bin:$PATH"
-            export JAVA_HOME="${JAVA_HOME_17_X64:-$JAVA_HOME}"
-            cd src
-            flutter --version
-            echo "== pub get"
-            flutter pub get
-            echo "== test"
-            flutter test
-            echo "== build"
-            flutter build apk --release
-            echo "== commit"
-            mkdir -p apk
-            cp build/app/outputs/flutter-apk/app-release.apk apk/resonance.apk
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add apk/resonance.apk
-            git commit -m "Build APK for ${GITHUB_SHA::7}"
-            git push origin HEAD:main
-          ) > /tmp/build.log 2>&1 || status=$?
+          bash /tmp/build.sh > /tmp/build.log 2>&1 || status=$?
           B64="$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
           sed -i -e "s|$TOKEN|***|g" -e "s|$B64|***|g" /tmp/build.log
           tail -n 80 /tmp/build.log
