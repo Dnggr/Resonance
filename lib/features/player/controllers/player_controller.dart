@@ -722,7 +722,8 @@ class PlayerController extends GetxController {
     _cancelFade();
     _setVolumeNow(1);
     position.value = startAt ?? Duration.zero;
-    _playCounter.reset(resumed: startAt != null ? song.path : null);
+    _playCounter.reset(
+        resumed: resumedPath(song.path, startAt, duration.value));
 
     final next = _peekNext();
     _nextPath = next?.path;

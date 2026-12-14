@@ -1,6 +1,8 @@
+import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hive/hive.dart';
 import 'package:resonance/core/services/listening.dart';
 
 void main() {
@@ -116,5 +118,46 @@ void main() {
       expect(smartPaths(SmartList.mostPlayed, stats, {}, lib, now), ['/b', '/a']);
     });
   });
-}
 
+  group('review fixes', () {
+    const four = Duration(minutes: 4);
+
+    test('seeking back past the threshold does not count the song again', () {
+      final c = PlayCounter();
+      expect(c.onPosition('/a', const Duration(seconds: 31), four), '/a');
+      c.onPosition('/a', const Duration(seconds: 60), four);
+      expect(c.onPosition('/a', const Duration(seconds: 45), four), isNull);
+    });
+
+    test('a resume from the start is not treated as already counted', () {
+      expect(resumedPath('/a', Duration.zero, four), isNull);
+      expect(resumedPath('/a', const Duration(seconds: 5), four), isNull);
+      expect(resumedPath('/a', const Duration(seconds: 90), four), '/a');
+      expect(resumedPath('/a', null, four), isNull);
+    });
+
+    test('rediscover keeps its order when one song gets played', () {
+      final now = DateTime(2026, 12, 14);
+      final lib = [for (var i = 0; i < 60; i++) '/s$i'];
+      final before = smartPaths(SmartList.rediscover, {}, {}, lib, now);
+      final played = before.first;
+      final after = smartPaths(SmartList.rediscover,
+          {played: PlayStat(count: 1, lastMs: now.millisecondsSinceEpoch)}, {}, lib, now);
+      expect(after.take(10).toList(), before.skip(1).take(10).toList());
+    });
+
+    test('plays for very long non-ASCII paths survive a reopen', () async {
+      final dir = await Directory.systemTemp.createTemp('plays');
+      Hive.init(dir.path);
+      await Hive.openBox<dynamic>('plays');
+      final path = '/storage/emulated/0/Music/${'音楽フォルダ' * 30}/song.flac';
+      ListeningService().recordPlay(path);
+      await Hive.close();
+      await Hive.openBox<dynamic>('plays');
+      final stats = ListeningService().stats;
+      expect(stats[path]?.count, 1);
+      await Hive.close();
+      await dir.delete(recursive: true);
+    });
+  });
+}

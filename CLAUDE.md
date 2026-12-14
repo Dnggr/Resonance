@@ -4,13 +4,14 @@ Offline Android music player in Flutter. Plays local files only; there is no dow
 
 ## Layout
 
-- `lib/main.dart`: boot, Hive boxes (`playlists`, `song_metadata`, `settings`, `waveforms`), GetX controllers, audio_service init.
+- `lib/main.dart`: boot, Hive boxes (`playlists`, `song_metadata`, `settings`, `waveforms`, `plays`), GetX controllers, audio_service init.
 - `lib/core/theme/app_theme.dart`: cyberpunk x Swiss theme. Near-black background, neon red `primary`, `cyan`, `yellow`; hairline borders, cut-corner panels, numbered section labels. `ink` is the light foreground colour; use `onPrimary` for text on neon fills.
 - `lib/core/widgets/cyber.dart`: shared UI (`SectionLabel`, `SheetHeader`, `SheetAction`, `ArtThumb`, `CyberKey`, `AlphaScroller`, `fmtDuration`).
 - `lib/core/services/library_service.dart`: Dart side of the `com.resonance/library` channel (MediaStore tags, embedded artwork, waveform peaks).
+- `lib/core/services/listening.dart`: favorites (`settings` key `library.favorites`), play history (`plays` box, keyed by FNV hash of the path because Hive keys max out at 255 bytes), `PlayCounter` (a play = 30 s or half the song), and the For You list logic.
 - `lib/core/services/metadata_service.dart`: display info, priority user edits > file tags > file name.
 - `lib/features/player/controllers/player_controller.dart`: library scan, sort/grouping, queue, shuffle, gapless engine (ConcatenatingAudioSource holding current + next), fade-through crossfade, speed/pitch, sleep timer, session restore, home widget updates.
-- `lib/features/library/`: song rows, song options sheet, album/artist/genre/folder screen.
+- `lib/features/library/`: song rows (swipe right = play next, left = queue), song options sheet, album/artist/genre/folder screen, For You tab + smart-list screen.
 - `lib/features/player/screens/`: library home (tabs + mini player) and now playing (waveform seek, swipe art, lyrics, queue editor, engine sheet).
 - `lib/features/equalizer/`: 10-band EQ, tone, preamp, leveler, amp, surround, custom presets, per-output profiles.
 - `android/app/src/main/kotlin/com/resonance/resonance/`:
@@ -23,7 +24,8 @@ Offline Android music player in Flutter. Plays local files only; there is no dow
 - CI: `.github/workflows/build-apk.yml` builds on every push to `main` with Flutter 3.41.4 and commits `apk/resonance.apk` back to `main`. On failure it pushes the build log to the `ci-logs` branch (Actions logs are not readable from cloud sessions).
 - Flutter 3.50+ needs Gradle 9.3.1; the project is on Gradle 8.14 / AGP 8.11.1 / Kotlin 2.2.20, so build locally with Flutter 3.41.x unless Gradle is upgraded.
 - Release signing: `android/key.properties` + keystore (both gitignored). CI writes them from the secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`. Without them release builds use the debug key.
-- Tests: `flutter test` (LRC parsing and library filters).
+- Tests: `flutter test` (LRC parsing, library filters, listening/play counting, swipe and haptics widgets, art gestures).
+- Library tabs switch by tapping only (TabBarView swipe is off) so row swipes never collide with tab swipes.
 
 ## State as of 2026-12-14
 

@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math';
 
 import 'package:get/get.dart';
@@ -36,13 +37,22 @@ class PlayCounter {
 
   /// Returns [path] the first time it crosses the play threshold.
   String? onPosition(String path, Duration pos, Duration total) {
-    if (shouldResetCount(_last, pos)) _counted = null;
+    // Only a jump back to before the threshold (a loop or a restart) re-arms;
+    // rewinding a few seconds mid-song is still the same listen.
+    if (shouldResetCount(_last, pos) && pos < playThreshold(total)) {
+      _counted = null;
+    }
     _last = pos;
     if (_counted == path || pos < playThreshold(total)) return null;
     _counted = path;
     return path;
   }
 }
+
+/// The song to treat as already counted when playback resumes at [startAt]:
+/// only if the earlier session had played it past the threshold.
+String? resumedPath(String path, Duration? startAt, Duration total) =>
+    startAt != null && startAt >= playThreshold(total) ? path : null;
 
 List<String> _ranked(Map<String, PlayStat> stats, Set<String> library,
     int Function(PlayStat a, PlayStat b) cmp, int limit) {
@@ -68,12 +78,16 @@ List<String> rediscoverPaths(Map<String, PlayStat> stats,
     {int limit = 25}) {
   final cutoff =
       now.subtract(const Duration(days: 30)).millisecondsSinceEpoch;
-  final pool = library.where((p) {
-    final s = stats[p];
-    return s == null || s.lastMs <= cutoff;
-  }).toList()
-    ..shuffle(rng);
-  return pool.take(limit).toList();
+  // Shuffle first, then filter: playing one pick drops it without
+  // reordering the rest.
+  final order = library.toList()..shuffle(rng);
+  return order
+      .where((p) {
+        final s = stats[p];
+        return s == null || s.lastMs <= cutoff;
+      })
+      .take(limit)
+      .toList();
 }
 
 /// The automatic lists on the For You tab.
@@ -102,6 +116,17 @@ List<String> smartPaths(SmartList kind, Map<String, PlayStat> stats,
         Random(DateTime(now.year, now.month, now.day).millisecondsSinceEpoch ~/
             Duration.millisecondsPerDay)),
   };
+}
+
+/// Hive keys are limited to 255 bytes, which long non-ASCII paths exceed, so
+/// plays are keyed by a 64-bit FNV-1a hash and the path is kept in the value.
+String playKey(String path) {
+  var h = 0xcbf29ce484222325;
+  for (final b in utf8.encode(path)) {
+    h ^= b;
+    h *= 0x100000001b3;
+  }
+  return h.toUnsigned(64).toRadixString(16).padLeft(16, '0');
 }
 
 /// Favorites and play history, kept in Hive.
@@ -136,9 +161,14 @@ class ListeningService extends GetxService {
   void recordPlay(String path) {
     final box = _plays;
     if (box == null) return;
-    final old = box.get(path);
+    final key = playKey(path);
+    final old = box.get(key);
     final count = old is Map ? (old['c'] as int? ?? 0) : 0;
-    box.put(path, {'c': count + 1, 'l': DateTime.now().millisecondsSinceEpoch});
+    box.put(key, {
+      'p': path,
+      'c': count + 1,
+      'l': DateTime.now().millisecondsSinceEpoch,
+    });
     revision.value++;
   }
 
@@ -154,8 +184,9 @@ class ListeningService extends GetxService {
     final out = <String, PlayStat>{};
     for (final key in box.keys) {
       final v = box.get(key);
-      if (key is String && v is Map) {
-        out[key] = PlayStat(count: v['c'] as int? ?? 0, lastMs: v['l'] as int? ?? 0);
+      final path = v is Map ? v['p'] : null;
+      if (path is String) {
+        out[path] = PlayStat(count: v['c'] as int? ?? 0, lastMs: v['l'] as int? ?? 0);
       }
     }
     _statsRevision = rev;

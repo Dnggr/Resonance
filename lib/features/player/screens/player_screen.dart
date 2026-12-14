@@ -85,7 +85,12 @@ class _PlayerScreenState extends State<PlayerScreen>
                 return const _Scanning();
               }
               if (ctrl.songs.isEmpty) return _Empty(ctrl: ctrl);
-              return TabBarView(controller: _tabCtrl, children: [
+              // Tabs change by tapping the bar only: a sideways swipe on a
+              // song row means play next / queue, never "next tab".
+              return TabBarView(
+                  controller: _tabCtrl,
+                  physics: const NeverScrollableScrollPhysics(),
+                  children: [
                 ForYouTab(ctrl: ctrl),
                 _SongsTab(ctrl: ctrl),
                 _AlbumsTab(ctrl: ctrl),
