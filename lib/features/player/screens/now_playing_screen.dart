@@ -9,6 +9,7 @@ import '../../../core/models/song_metadata.dart';
 import '../../../core/services/library_service.dart';
 import '../../../core/services/metadata_service.dart';
 import '../../../core/services/listening.dart';
+import '../art_gestures.dart';
 import '../../../core/widgets/cyber.dart';
 import '../controllers/player_controller.dart';
 import '../../equalizer/screens/equalizer_screen.dart';
@@ -16,6 +17,9 @@ import '../../library/screens/collection_screen.dart';
 import '../../library/song_widgets.dart';
 import '../../../lyrics/lyrics_store.dart';
 import '../../../lyrics/screens/lyrics_sync_screen.dart';
+
+/// Shared by the mini player art so it flies into Now Playing.
+const nowPlayingArtTag = 'now-playing-art';
 
 class NowPlayingScreen extends StatefulWidget {
   const NowPlayingScreen({super.key});
@@ -360,6 +364,63 @@ class _PlayerPage extends StatefulWidget {
 
 class _PlayerPageState extends State<_PlayerPage> {
   double _dx = 0;
+  Offset? _tapAt;
+  ArtZone? _flash;
+  bool _flashFavorite = false;
+  int _flashId = 0;
+
+  void _onDoubleTap(double width) {
+    final at = _tapAt;
+    if (at == null) return;
+    final ctrl = widget.ctrl;
+    final zone = artZoneAt(at.dx, width);
+    Haptics.tap();
+    if (zone == ArtZone.favorite) {
+      _flashFavorite = Get.find<ListeningService>().toggleFavorite(widget.song.path);
+    } else {
+      ctrl.seekTo(nudge(ctrl.position.value, ctrl.duration.value, zone));
+    }
+    setState(() {
+      _flash = zone;
+      _flashId++;
+    });
+  }
+
+  Widget _flashOverlay(double artSize) {
+    final zone = _flash;
+    if (zone == null) return const SizedBox.shrink();
+    final Widget mark = zone == ArtZone.favorite
+        ? Icon(_flashFavorite ? Icons.favorite_sharp : Icons.heart_broken_sharp,
+            color: AppTheme.primary, size: artSize * 0.32)
+        : Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            color: AppTheme.background.withValues(alpha: 0.7),
+            child: Text(zone == ArtZone.back ? '−10' : '+10',
+                style: AppTheme.label.copyWith(color: AppTheme.cyan, fontSize: 22)),
+          );
+    return Positioned.fill(
+      child: IgnorePointer(
+        child: TweenAnimationBuilder<double>(
+          key: ValueKey(_flashId),
+          tween: Tween(begin: 0, end: 1),
+          duration: const Duration(milliseconds: 650),
+          curve: Curves.easeOut,
+          builder: (_, t, child) => Opacity(
+            opacity: (1 - t).clamp(0.0, 1.0),
+            child: Transform.scale(scale: 0.7 + 0.5 * t, child: child),
+          ),
+          child: Align(
+            alignment: switch (zone) {
+              ArtZone.back => const Alignment(-0.7, 0),
+              ArtZone.forward => const Alignment(0.7, 0),
+              ArtZone.favorite => Alignment.center,
+            },
+            child: mark,
+          ),
+        ),
+      ),
+    );
+  }
 
   void _onDragEnd(DragEndDetails d, double width) {
     final v = d.primaryVelocity ?? 0;
@@ -392,6 +453,14 @@ class _PlayerPageState extends State<_PlayerPage> {
               child: GestureDetector(
                 onHorizontalDragUpdate: (d) => setState(() => _dx += d.delta.dx),
                 onHorizontalDragEnd: (d) => _onDragEnd(d, box.maxWidth),
+                onVerticalDragEnd: (d) {
+                  if ((d.primaryVelocity ?? 0) > 500) {
+                    Haptics.tick();
+                    Get.back();
+                  }
+                },
+                onDoubleTapDown: (d) => _tapAt = d.localPosition,
+                onDoubleTap: () => _onDoubleTap(artSize),
                 onLongPress: () => showModalBottomSheet(
                   context: context,
                   isScrollControlled: true,
@@ -416,16 +485,20 @@ class _PlayerPageState extends State<_PlayerPage> {
                         ),
                       ),
                     ),
-                    AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 250),
-                      child: ArtThumb(
-                        key: ValueKey(song.path),
-                        path: song.path,
-                        size: artSize,
-                        decodeWidth: 720,
-                        cutCorner: true,
+                    Hero(
+                      tag: nowPlayingArtTag,
+                      child: AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 250),
+                        child: ArtThumb(
+                          key: ValueKey(song.path),
+                          path: song.path,
+                          size: artSize,
+                          decodeWidth: 720,
+                          cutCorner: true,
+                        ),
                       ),
                     ),
+                    _flashOverlay(artSize),
                   ]),
                 ),
               ),

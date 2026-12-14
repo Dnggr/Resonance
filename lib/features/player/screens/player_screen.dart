@@ -7,6 +7,7 @@ import '../../library/screens/collection_screen.dart';
 import '../../library/song_widgets.dart';
 import '../../playlist/screens/playlist_screen.dart';
 import '../controllers/player_controller.dart';
+import 'now_playing_screen.dart' show nowPlayingArtTag;
 
 /// Library home: Songs / Albums / Artists / Genres / Folders.
 class PlayerScreen extends StatefulWidget {
@@ -650,7 +651,10 @@ class MiniPlayer extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
               child: Row(children: [
-                ArtThumb(path: song.path, size: 44, active: true),
+                Hero(
+                  tag: nowPlayingArtTag,
+                  child: ArtThumb(path: song.path, size: 44, active: true),
+                ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(
