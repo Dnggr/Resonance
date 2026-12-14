@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:hive/hive.dart';
+import 'pulse_math.dart' show envelopeRate;
 import 'waveform_cache.dart';
 
 const _channel = MethodChannel('com.resonance/library');
@@ -112,28 +113,34 @@ class LibraryService extends GetxService {
     });
   }
 
-  final Map<String, Future<List<int>?>> _envelopes = {};
+  String? _envPath;
+  Future<List<int>?>? _envJob;
 
-  /// Loudness 20 times a second over the whole song (0..100), for the
-  /// visualizer when live capture isn't allowed. Cached on disk.
+  /// Loudness [envelopeRate] times a second over the whole song (0..100),
+  /// for the visualizer when live capture isn't allowed. Cached on disk
+  /// (resolution key -[envelopeRate]); only the current song stays in memory.
+  /// Asking for another song makes Android drop a decode still waiting.
   Future<List<int>?> envelope(String path) {
-    return _envelopes.putIfAbsent(path, () async {
+    if (path == _envPath && _envJob != null) return _envJob!;
+    _envPath = path;
+    return _envJob = () async {
       final modified = _modified(path);
-      final cached = waveCache?.get(path, 0, modified);
+      final cached = waveCache?.get(path, -envelopeRate, modified);
       if (cached != null) return cached;
       if (!_android) return null;
       try {
         final raw = await _channel.invokeListMethod<dynamic>(
-            'envelope', {'path': path, 'perSecond': 20});
+            'envelope', {'path': path, 'perSecond': envelopeRate});
         if (raw == null) return null;
         final env = raw.whereType<int>().toList();
-        if (env.isNotEmpty) await waveCache?.put(path, 0, modified, env);
+        if (env.isNotEmpty) await waveCache?.put(path, -envelopeRate, modified, env);
         return env;
       } catch (_) {
-        _envelopes.remove(path);
         return null;
+      } finally {
+        if (_envPath == path) _envJob = null;
       }
-    });
+    }();
   }
 
   int _modified(String path) {

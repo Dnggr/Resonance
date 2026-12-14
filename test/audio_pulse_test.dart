@@ -10,6 +10,8 @@ void main() {
   late bool granted, startWorks, explainAnswer;
   late int asks;
   late List<String> loaded;
+  late DateTime clock;
+  late bool permissionThrows;
   final store = <String, Object?>{};
 
   AudioPulse pulse() {
@@ -24,7 +26,14 @@ void main() {
         loaded.add(path);
         return List.filled(200, 70);
       },
-      hasPermission: () async => granted,
+      hasPermission: () async {
+        if (permissionThrows) {
+          permissionThrows = false;
+          throw Exception('platform');
+        }
+        return granted;
+      },
+      now: () => clock,
       requestPermission: () async {
         asks++;
         return granted;
@@ -45,6 +54,8 @@ void main() {
     explainAnswer = true;
     asks = 0;
     loaded = [];
+    clock = DateTime(2026);
+    permissionThrows = false;
     store.clear();
   });
 
@@ -155,6 +166,65 @@ void main() {
     await p.setSong('/b.mp3');
     await Future<void>.delayed(Duration.zero);
     expect(loaded, ['/b.mp3']);
+  });
+
+  test('coming back to a song draws its loudness again', () async {
+    granted = false;
+    final p = pulse();
+    await playOn(p); // A loaded
+    await Future<void>.delayed(Duration.zero);
+    await p.detach();
+    await p.setSong('/b.mp3'); // not loaded: Now Playing closed
+    await p.setSong('/a.mp3');
+    await p.attach();
+    await Future<void>.delayed(Duration.zero);
+    p.tick();
+    expect(p.frame.value.level, greaterThan(0.3));
+  });
+
+  Map<String, Uint8List> nativeFrame({required bool loud}) => {
+        'w': Uint8List.fromList(
+            List.generate(256, (i) => loud ? (i.isEven ? 230 : 30) : 128)),
+        'f': Uint8List(1024),
+      };
+
+  test('live capture that only sends silence falls back until sound comes', () async {
+    final p = pulse();
+    await playOn(p);
+    native.add(nativeFrame(loud: false));
+    await Future<void>.delayed(Duration.zero);
+    clock = clock.add(const Duration(seconds: 3));
+    native.add(nativeFrame(loud: false));
+    await Future<void>.delayed(Duration.zero);
+    p.checkLive();
+    expect(p.live.value, isFalse);
+    expect(calls.where((c) => c == 'stop'), isEmpty, reason: 'keeps listening');
+    await Future<void>.delayed(Duration.zero);
+    p.tick();
+    expect(p.frame.value.level, greaterThan(0.3), reason: 'loudness fallback');
+    native.add(nativeFrame(loud: true));
+    await Future<void>.delayed(Duration.zero);
+    expect(p.live.value, isTrue);
+  });
+
+  test('one platform error does not stop later updates', () async {
+    final p = pulse();
+    p.setSession(7);
+    await p.setSong('/a.mp3');
+    await p.setPlaying(true);
+    permissionThrows = true;
+    await p.attach().catchError((_) {});
+    await p.setPlaying(false);
+    await p.setPlaying(true);
+    expect(calls, contains('start 7'));
+  });
+
+  test('an explanation that could not be shown does not count as asked', () async {
+    granted = false;
+    final p = pulse();
+    expect(await p.ensurePermission(() async => null), isFalse);
+    expect(await p.ensurePermission(() async => true), isFalse);
+    expect(asks, 1);
   });
 
   test('nothing runs while Now Playing is closed', () async {

@@ -77,9 +77,14 @@ class VisualizerPlugin : FlutterPlugin, MethodChannel.MethodCallHandler,
             v.enabled = false
             val range = Visualizer.getCaptureSizeRange()
             v.captureSize = max(range[0], min(1024, range[1]))
-            v.setDataCaptureListener(listener, min(Visualizer.getMaxCaptureRate(), 20000), true, true)
-            v.enabled = true
             viz = v
+            val listening = v.setDataCaptureListener(
+                listener, min(Visualizer.getMaxCaptureRate(), 20000), true, true)
+            // Android can refuse without throwing; report it so Dart falls back.
+            if (listening != Visualizer.SUCCESS || v.setEnabled(true) != Visualizer.SUCCESS) {
+                stop()
+                return false
+            }
             true
         } catch (e: Throwable) {
             stop()

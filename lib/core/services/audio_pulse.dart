@@ -32,6 +32,7 @@ class AudioPulse extends GetxService {
   final Object? Function(String key) _read;
   final void Function(String key, Object? value) _write;
   final bool autoTick;
+  final DateTime Function() _now;
 
   AudioPulse({
     StartCapture? startCapture,
@@ -43,7 +44,9 @@ class AudioPulse extends GetxService {
     Object? Function(String key)? readSetting,
     void Function(String key, Object? value)? writeSetting,
     this.autoTick = true,
-  })  : _start = startCapture ??
+    DateTime Function()? now,
+  })  : _now = now ?? DateTime.now,
+        _start = startCapture ??
             ((id) async =>
                 await _channel.invokeMethod<bool>('start', {'session': id}) ?? false),
         _stop = stopCapture ?? (() => _channel.invokeMethod<void>('stop')),
@@ -58,7 +61,8 @@ class AudioPulse extends GetxService {
   /// The latest frame; painters repaint from it without widget rebuilds.
   final ValueNotifier<PulseFrame> frame = ValueNotifier(PulseFrame.silent);
 
-  /// True while drawing real captured audio (false = envelope fallback).
+  /// True while drawing real captured audio (false = envelope fallback,
+  /// including while capture runs but sends only silence).
   final RxBool live = false.obs;
 
   /// Where playback is, for the envelope fallback.
@@ -66,6 +70,9 @@ class AudioPulse extends GetxService {
 
   int _session = 0;
   int _liveSession = 0;
+  bool _capturing = false;
+  DateTime _lastSound = DateTime(0);
+  Timer? _watch;
   bool _playing = false;
   bool _foreground = true;
   AppLifecycleListener? _lifecycle;
@@ -79,7 +86,9 @@ class AudioPulse extends GetxService {
   Future<void> _pending = Future.value();
 
   /// Runs [_apply] one at a time so quick changes can't interleave.
-  Future<void> _update() => _pending = _pending.then((_) => _apply());
+  /// A failure (say a platform error) never blocks later updates.
+  Future<void> _update() =>
+      _pending = _pending.then((_) => _apply()).catchError((Object _) {});
 
   void setSession(int id) {
     if (id == _session) return;
@@ -96,6 +105,7 @@ class AudioPulse extends GetxService {
     if (path == _song) return _pending;
     _song = path;
     _env = const [];
+    _envSong = null;
     return _update();
   }
 
@@ -135,12 +145,15 @@ class AudioPulse extends GetxService {
   }
 
   /// Asks for the microphone permission at most once, after [explain] says
-  /// yes. Returns whether live capture is allowed now.
-  Future<bool> ensurePermission(Future<bool> Function() explain) async {
+  /// yes ([explain] gives null when it couldn't be shown; that doesn't
+  /// count). Returns whether live capture is allowed now.
+  Future<bool> ensurePermission(Future<bool?> Function() explain) async {
     if (await _hasPermission()) return true;
     if (_read('pulse.asked') == true) return false;
+    final answer = await explain();
+    if (answer == null) return false;
     _write('pulse.asked', true);
-    if (!await explain()) return false;
+    if (!answer) return false;
     final ok = await _requestPermission();
     if (ok) await _update();
     return ok;
@@ -148,39 +161,60 @@ class AudioPulse extends GetxService {
 
   Future<void> _apply() async {
     if (_attached == 0 || !_playing || !_foreground) {
-      await _stopLive();
+      await _stopCapture();
       _stopTicker();
       frame.value = PulseFrame.silent;
       return;
     }
-    if (_session > 0 && await _hasPermission()) {
-      if (!live.value || _liveSession != _session) {
-        await _stopLive();
-        var ok = false;
-        try {
-          ok = await _start(_session);
-        } catch (_) {}
-        if (ok) {
-          _liveSession = _session;
-          live.value = true;
-          _sub = _native.listen(_onNative);
+    if (_session > 0 &&
+        (!_capturing || _liveSession != _session) &&
+        await _hasPermission()) {
+      await _stopCapture();
+      var ok = false;
+      try {
+        ok = await _start(_session);
+      } catch (_) {}
+      if (ok) {
+        _capturing = true;
+        _liveSession = _session;
+        _lastSound = _now();
+        live.value = true;
+        _sub = _native.listen(_onNative);
+        if (autoTick) {
+          _watch = Timer.periodic(const Duration(seconds: 1), (_) => checkLive());
         }
       }
     }
     if (live.value) {
       _stopTicker();
-      return;
+    } else {
+      _startFallback();
     }
+  }
+
+  void _startFallback() {
     unawaited(_loadEnvelope());
     if (autoTick) {
       _ticker ??= Timer.periodic(const Duration(milliseconds: 33), (_) => tick());
     }
   }
 
-  Future<void> _stopLive() async {
-    if (!live.value) return;
+  /// Some phones hand the visualizer nothing but silence. After 2 s of it
+  /// while playing, draw the loudness instead; real sound switches back.
+  void checkLive() {
+    if (!_capturing || !live.value) return;
+    if (_now().difference(_lastSound) < const Duration(seconds: 2)) return;
+    live.value = false;
+    _startFallback();
+  }
+
+  Future<void> _stopCapture() async {
+    if (!_capturing) return;
+    _capturing = false;
     live.value = false;
     _liveSession = 0;
+    _watch?.cancel();
+    _watch = null;
     await _sub?.cancel();
     _sub = null;
     try {
@@ -198,16 +232,31 @@ class AudioPulse extends GetxService {
     final w = event['w'], f = event['f'];
     if (w is! Uint8List || f is! Uint8List) return;
     final wave = wavePoints(w, PulseFrame.wavePointCount);
-    final bands = smooth(frame.value.bands, fftBands(f, PulseFrame.bandCount));
     var sum = 0.0;
     for (final v in wave) {
       sum += v * v;
     }
-    frame.value = PulseFrame(wave, bands, sqrt(sum / wave.length).clamp(0.0, 1.0));
+    final level = sqrt(sum / wave.length).clamp(0.0, 1.0);
+    if (level > 0.02) {
+      _lastSound = _now();
+      if (!live.value) {
+        live.value = true;
+        _stopTicker();
+      }
+    }
+    if (!live.value) return;
+    final bands = smooth(frame.value.bands, fftBands(f, PulseFrame.bandCount));
+    frame.value = PulseFrame(wave, bands, level);
   }
 
   /// One fallback frame from the envelope (called ~30 times a second).
   void tick() {
+    // Nothing loaded and already still: don't repaint a flat line 30x a second.
+    if (_env.isEmpty &&
+        frame.value.level == 0 &&
+        frame.value.bands.every((b) => b < 0.001)) {
+      return;
+    }
     _phase += 0.08;
     final next = envelopeFrame(_env, position(), _phase);
     frame.value = PulseFrame(next.wave, smooth(frame.value.bands, next.bands), next.level);
@@ -217,7 +266,7 @@ class AudioPulse extends GetxService {
   void onClose() {
     _lifecycle?.dispose();
     _stopTicker();
-    unawaited(_stopLive());
+    unawaited(_stopCapture());
     frame.dispose();
     super.onClose();
   }

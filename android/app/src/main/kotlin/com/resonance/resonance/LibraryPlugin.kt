@@ -3,6 +3,7 @@ package com.resonance.resonance
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.media.AudioFormat
 import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
@@ -34,6 +35,10 @@ class LibraryPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
     private lateinit var context: Context
     private val io = Executors.newFixedThreadPool(2)
     private val waveIo = Executors.newSingleThreadExecutor()
+    // Loudness decodes are long; keep them off the seek-bar waveform thread.
+    private val envIo = Executors.newSingleThreadExecutor()
+    // Only the latest asked-for song is decoded; older requests give up.
+    @Volatile private var envWanted: String? = null
     private val main = Handler(Looper.getMainLooper())
 
     override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
@@ -56,8 +61,9 @@ class LibraryPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
             }
             "envelope" -> {
                 val path = call.argument<String>("path") ?: return result.success(null)
-                val perSecond = call.argument<Int>("perSecond") ?: 20
-                runAsync(waveIo, result) { envelope(path, perSecond) }
+                val perSecond = call.argument<Int>("perSecond") ?: 10
+                envWanted = path
+                runAsync(envIo, result) { envelope(path, perSecond) }
             }
             "waveform" -> {
                 val path = call.argument<String>("path") ?: return result.success(null)
@@ -282,6 +288,7 @@ class LibraryPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
      * reading every 4th sample to stay cheap.
      */
     private fun envelope(path: String, perSecond: Int): List<Int>? {
+        if (envWanted != path) return null
         val extractor = MediaExtractor()
         var codec: MediaCodec? = null
         try {
@@ -294,6 +301,9 @@ class LibraryPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
                 }
             }
             if (format == null) return null
+            // Long mixes and audiobooks would take minutes to read in full.
+            if (format.containsKey(MediaFormat.KEY_DURATION) &&
+                format.getLong(MediaFormat.KEY_DURATION) > 20L * 60 * 1_000_000) return null
             var rate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
             var channels = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
             codec = MediaCodec.createDecoderByType(format.getString(MediaFormat.KEY_MIME)!!)
@@ -307,8 +317,11 @@ class LibraryPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
             var seen = 0
             val info = MediaCodec.BufferInfo()
             var inputDone = false
-            var idleAfterInput = 0
+            var idle = 0
+            var floats = false
+            var loops = 0
             while (true) {
+                if (++loops % 64 == 0 && envWanted != path) return null
                 if (!inputDone) {
                     val inIdx = codec.dequeueInputBuffer(5000)
                     if (inIdx >= 0) {
@@ -324,28 +337,34 @@ class LibraryPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
                     }
                 }
                 val outIdx = codec.dequeueOutputBuffer(info, 5000)
-                // A decoder that never signals the end: give up after ~1 s idle.
-                if (outIdx == MediaCodec.INFO_TRY_AGAIN_LATER && inputDone) {
-                    if (++idleAfterInput > 200) break
+                // A decoder that stops producing: give up after ~2 s idle.
+                if (outIdx == MediaCodec.INFO_TRY_AGAIN_LATER) {
+                    if (++idle > 400) break
                     continue
                 }
-                idleAfterInput = 0
+                idle = 0
                 if (outIdx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
                     val f = codec.outputFormat
                     rate = f.getInteger(MediaFormat.KEY_SAMPLE_RATE)
                     channels = f.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+                    floats = f.containsKey(MediaFormat.KEY_PCM_ENCODING) &&
+                        f.getInteger(MediaFormat.KEY_PCM_ENCODING) == AudioFormat.ENCODING_PCM_FLOAT
                     window = max(1, rate * channels / perSecond)
                 } else if (outIdx >= 0) {
                     val out = codec.getOutputBuffer(outIdx)
                     if (out != null && info.size > 0) {
                         out.position(info.offset)
                         out.limit(info.offset + info.size)
-                        val shorts = out.order(ByteOrder.nativeOrder()).asShortBuffer()
-                        val count = shorts.remaining()
+                        val ordered = out.order(ByteOrder.nativeOrder())
+                        val floatBuf = if (floats) ordered.asFloatBuffer() else null
+                        val shortBuf = if (floats) null else ordered.asShortBuffer()
+                        val count = floatBuf?.remaining() ?: shortBuf!!.remaining()
                         var i = 0
                         while (i < count) {
-                            if (i % 4 == 0) {
-                                val s = shorts.get(i).toDouble()
+                            // Every 3rd value: an odd step reads both stereo channels.
+                            if (i % 3 == 0) {
+                                val s = if (floatBuf != null) floatBuf.get(i) * 32768.0
+                                    else shortBuf!!.get(i).toDouble()
                                 sumSq += s * s
                                 taken++
                             }
