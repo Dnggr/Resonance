@@ -63,16 +63,18 @@ List<double> smooth(List<double> prev, List<double> next,
 }
 
 /// Without live audio: a frame drawn from the song's loudness envelope
-/// ([env], 20 values a second, 0..100) at [pos]. [phase] advances each frame
+/// ([env], [envelopeRate] values a second, 0..100) at [pos]. [phase] advances each frame
 /// so the line keeps moving.
+const envelopeRate = 10;
+
 PulseFrame envelopeFrame(List<int> env, Duration pos, double phase) {
   if (env.isEmpty) return PulseFrame.silent;
   int at(int i) => env[i.clamp(0, env.length - 1)];
-  final idx = pos.inMilliseconds * 20 ~/ 1000;
+  final idx = pos.inMilliseconds * envelopeRate ~/ 1000;
   final level = at(idx) / 100;
-  final hit = max(0, at(idx) - at(idx - 2)) / 100;
+  final hit = max(0, at(idx) - at(idx - 1)) / 100;
   final bands = List.generate(PulseFrame.bandCount, (b) {
-    final local = at(idx - b ~/ 3) / 100;
+    final local = at(idx - b ~/ 6) / 100;
     final wobble = 0.55 + 0.45 * sin(phase * (1.3 + b * 0.37) + b * 1.7).abs();
     final bass = b < 6 ? hit * (1 - b / 6) * 1.5 : 0;
     return (local * wobble + bass).clamp(0.0, 1.0);

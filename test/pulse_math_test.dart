@@ -62,7 +62,7 @@ void main() {
 
   group('envelopeFrame', () {
     test('level follows the envelope at the playing position', () {
-      final env = List.generate(100, (i) => i == 20 ? 80 : 10);
+      final env = List.generate(100, (i) => i == 10 ? 80 : 10);
       final f = envelopeFrame(env, const Duration(seconds: 1), 0);
       expect(f.level, closeTo(0.8, 0.001));
       expect(f.wave.length, 64);

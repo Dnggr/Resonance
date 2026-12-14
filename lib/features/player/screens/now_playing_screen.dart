@@ -420,7 +420,10 @@ class _PlayerPageState extends State<_PlayerPage> {
     final show = !_showPulse;
     setState(() => _showPulse = show);
     _settings?.put('np.visualizer', show);
-    if (show) await _pulse?.ensurePermission(() => _explainPulse(context));
+    if (show) {
+      await _pulse?.ensurePermission(
+          () async => mounted ? _explainPulse(context) : null);
+    }
   }
 
   Widget _art(String path, double artSize) {
@@ -741,12 +744,14 @@ class _WaveSeekBarState extends State<_WaveSeekBar> {
                 builder: (_, snap) => SizedBox(
                   height: 48,
                   width: w,
-                  child: CustomPaint(
-                    painter: _WavePainter(
-                      peaks: snap.data,
-                      progress: progress,
-                      dragging: _drag != null,
-                      pulse: _pulse?.frame,
+                  child: RepaintBoundary(
+                    child: CustomPaint(
+                      painter: _WavePainter(
+                        peaks: snap.data,
+                        progress: progress,
+                        dragging: _drag != null,
+                        pulse: _pulse?.frame,
+                      ),
                     ),
                   ),
                 ),
@@ -776,6 +781,9 @@ class _WavePainter extends CustomPainter {
       {required this.peaks, required this.progress, required this.dragging, this.pulse})
       : super(repaint: pulse);
 
+  static final _played = Paint()..color = AppTheme.primary;
+  static final _rest = Paint()..color = AppTheme.ink24;
+
   @override
   void paint(Canvas canvas, Size size) {
     final data = peaks;
@@ -783,8 +791,8 @@ class _WavePainter extends CustomPainter {
     final slot = size.width / bars;
     final barW = max(1.5, slot * 0.55);
     final mid = size.height / 2;
-    final playedPaint = Paint()..color = AppTheme.primary;
-    final restPaint = Paint()..color = AppTheme.ink24;
+    final playedPaint = _played;
+    final restPaint = _rest;
     final cut = progress * size.width;
     final head = (progress * bars).floor();
     final bands = dragging ? const <double>[] : (pulse?.value.bands ?? const <double>[]);

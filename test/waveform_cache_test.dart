@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive/hive.dart';
@@ -39,6 +40,22 @@ void main() {
     await cache.dropExcept({'/a.mp3'});
     expect(box.length, 1);
     expect(cache.get('/a.mp3', 96, 1), [1]);
+  });
+
+  test('entries written before resolutions were tagged are dropped', () async {
+    final cache = WaveformCache(box);
+    await box.put('old', {'p': '/a.mp3', 'm': 1, 'w': List.filled(4800, 50)});
+    await cache.put('/a.mp3', 96, 1, [1, 2]);
+    await cache.dropExcept({'/a.mp3'});
+    expect(box.length, 1);
+    expect(cache.get('/a.mp3', 96, 1), [1, 2]);
+  });
+
+  test('values are stored one byte each', () async {
+    final cache = WaveformCache(box);
+    await cache.put('/a.mp3', -10, 1, [0, 55, 100]);
+    expect(box.values.single['w'], isA<Uint8List>());
+    expect(cache.get('/a.mp3', -10, 1), [0, 55, 100]);
   });
 
   test('an empty library drops nothing', () async {
