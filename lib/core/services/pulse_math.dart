@@ -85,3 +85,13 @@ PulseFrame envelopeFrame(List<int> env, Duration pos, double phase) {
   });
   return PulseFrame(wave, bands, level);
 }
+
+/// How much seek-bar bar [i] grows (≥ 1) when the playhead is at bar [head]:
+/// bars within [reach] of it bounce with [bands], strongest at the playhead
+/// (bass) fading out to the sides (treble).
+double bounce(int i, int head, List<double> bands, {int reach = 16}) {
+  final d = (i - head).abs();
+  if (d > reach || bands.isEmpty) return 1;
+  final band = bands[(d * bands.length ~/ (reach + 1)).clamp(0, bands.length - 1)];
+  return 1 + 0.7 * band * (1 - d / (reach + 1));
+}

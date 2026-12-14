@@ -9,6 +9,7 @@ void main() {
   late StreamController<Object?> native;
   late bool granted, startWorks, explainAnswer;
   late int asks;
+  late List<String> loaded;
   final store = <String, Object?>{};
 
   AudioPulse pulse() {
@@ -19,7 +20,10 @@ void main() {
       },
       stopCapture: () async => calls.add('stop'),
       nativeFrames: native.stream,
-      loadEnvelope: (path) async => List.filled(200, 70),
+      loadEnvelope: (path) async {
+        loaded.add(path);
+        return List.filled(200, 70);
+      },
       hasPermission: () async => granted,
       requestPermission: () async {
         asks++;
@@ -40,6 +44,7 @@ void main() {
     startWorks = true;
     explainAnswer = true;
     asks = 0;
+    loaded = [];
     store.clear();
   });
 
@@ -69,6 +74,7 @@ void main() {
     final p = pulse();
     await playOn(p);
     expect(p.live.value, isFalse);
+    await Future<void>.delayed(Duration.zero);
     p.tick();
     expect(p.frame.value.level, greaterThan(0.3));
   });
@@ -78,6 +84,7 @@ void main() {
     final p = pulse();
     await playOn(p);
     expect(calls.where((c) => c.startsWith('start')), isEmpty);
+    await Future<void>.delayed(Duration.zero);
     p.tick();
     expect(p.frame.value.level, greaterThan(0.3));
   });
@@ -121,6 +128,33 @@ void main() {
     await p.setPlaying(false);
     expect(calls, contains('stop'));
     expect(p.frame.value.level, 0);
+  });
+
+  test('going to the background stops capture, coming back resumes', () async {
+    final p = pulse();
+    await playOn(p);
+    calls.clear();
+    await p.setForeground(false);
+    expect(calls, ['stop']);
+    expect(p.live.value, isFalse);
+    await p.setForeground(true);
+    expect(calls, ['stop', 'start 7']);
+    expect(p.live.value, isTrue);
+  });
+
+  test('the song is only decoded when the fallback is used', () async {
+    final p = pulse();
+    await p.setSong('/a.mp3');
+    await p.setPlaying(true);
+    expect(loaded, isEmpty, reason: 'Now Playing closed');
+    p.setSession(7);
+    await p.attach();
+    expect(loaded, isEmpty, reason: 'live audio works');
+    startWorks = false;
+    p.setSession(8);
+    await p.setSong('/b.mp3');
+    await Future<void>.delayed(Duration.zero);
+    expect(loaded, ['/b.mp3']);
   });
 
   test('nothing runs while Now Playing is closed', () async {

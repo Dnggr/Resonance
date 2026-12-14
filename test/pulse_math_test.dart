@@ -79,4 +79,18 @@ void main() {
       expect(f.level, closeTo(0.6, 0.001));
     });
   });
+
+  group('bounce', () {
+    final loud = List.filled(24, 1.0);
+    test('bars near the playhead grow with the music', () {
+      expect(bounce(50, 50, loud), greaterThan(1.4));
+      expect(bounce(55, 50, loud), greaterThan(1.0));
+      expect(bounce(50, 50, loud), greaterThan(bounce(60, 50, loud)));
+    });
+    test('far bars and silence stay still', () {
+      expect(bounce(80, 50, loud), 1.0);
+      expect(bounce(50, 50, List.filled(24, 0.0)), 1.0);
+      expect(bounce(50, 50, const []), 1.0);
+    });
+  });
 }

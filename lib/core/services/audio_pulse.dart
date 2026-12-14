@@ -3,6 +3,7 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart' show AppLifecycleListener;
 import 'package:get/get.dart';
 import 'package:hive/hive.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -66,9 +67,12 @@ class AudioPulse extends GetxService {
   int _session = 0;
   int _liveSession = 0;
   bool _playing = false;
+  bool _foreground = true;
+  AppLifecycleListener? _lifecycle;
   int _attached = 0;
   List<int> _env = const [];
   String? _song;
+  String? _envSong;
   double _phase = 0;
   Timer? _ticker;
   StreamSubscription<Object?>? _sub;
@@ -88,12 +92,35 @@ class AudioPulse extends GetxService {
     return _update();
   }
 
-  Future<void> setSong(String path) async {
-    if (path == _song) return;
+  Future<void> setSong(String path) {
+    if (path == _song) return _pending;
     _song = path;
     _env = const [];
+    return _update();
+  }
+
+  /// Decodes the song's loudness, only when the fallback is drawing.
+  Future<void> _loadEnvelope() async {
+    final path = _song;
+    if (path == null || path == _envSong) return;
+    _envSong = path;
     final env = await _envelope(path);
     if (_song == path) _env = env ?? const [];
+  }
+
+  /// App shown / hidden (screen off, another app on top).
+  Future<void> setForeground(bool shown) {
+    _foreground = shown;
+    return _update();
+  }
+
+  @override
+  void onInit() {
+    super.onInit();
+    _lifecycle = AppLifecycleListener(
+      onShow: () => setForeground(true),
+      onHide: () => setForeground(false),
+    );
   }
 
   /// Now Playing opened / closed.
@@ -120,7 +147,7 @@ class AudioPulse extends GetxService {
   }
 
   Future<void> _apply() async {
-    if (_attached == 0 || !_playing) {
+    if (_attached == 0 || !_playing || !_foreground) {
       await _stopLive();
       _stopTicker();
       frame.value = PulseFrame.silent;
@@ -142,7 +169,10 @@ class AudioPulse extends GetxService {
     }
     if (live.value) {
       _stopTicker();
-    } else if (autoTick) {
+      return;
+    }
+    unawaited(_loadEnvelope());
+    if (autoTick) {
       _ticker ??= Timer.periodic(const Duration(milliseconds: 33), (_) => tick());
     }
   }
@@ -185,6 +215,7 @@ class AudioPulse extends GetxService {
 
   @override
   void onClose() {
+    _lifecycle?.dispose();
     _stopTicker();
     unawaited(_stopLive());
     frame.dispose();
