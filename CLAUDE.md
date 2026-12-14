@@ -29,5 +29,4 @@ Offline Android music player in Flutter. Plays local files only; there is no dow
 
 - Redesign, library browsing, EQ engine, gapless/crossfade/speed/pitch, waveform seek, queue editor and widget are merged to `main`. The APK builds in CI but has not been tested on a device yet.
 - Signing secrets are set (2026-12-14); CI APKs use the permanent release key (alias `resonance`, SHA-256 `F3:A6:1D:9C:...:66:47:35`). The keystore and its passwords live outside the repo in `~/.config/resonance-signing/` on the dev machine. Installs signed with the old throwaway key must be uninstalled once.
-- Pending: the stale `ci-logs` branch can be deleted.
 - Known limits: crossfade is fade-out then fade-in (not overlapping, a second player would detach the EQ); the leveler is a compressor, not ReplayGain; genres need Android 11+; the scan covers Music and Download folders only.
