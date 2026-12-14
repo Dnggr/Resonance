@@ -1,0 +1,32 @@
+# Resonance
+
+Offline Android music player in Flutter. Plays local files only; there is no downloader (a YouTube ripper was removed on purpose and must not come back).
+
+## Layout
+
+- `lib/main.dart`: boot, Hive boxes (`playlists`, `song_metadata`, `settings`, `waveforms`), GetX controllers, audio_service init.
+- `lib/core/theme/app_theme.dart`: cyberpunk x Swiss theme. Near-black background, neon red `primary`, `cyan`, `yellow`; hairline borders, cut-corner panels, numbered section labels. `ink` is the light foreground colour; use `onPrimary` for text on neon fills.
+- `lib/core/widgets/cyber.dart`: shared UI (`SectionLabel`, `SheetHeader`, `SheetAction`, `ArtThumb`, `CyberKey`, `AlphaScroller`, `fmtDuration`).
+- `lib/core/services/library_service.dart`: Dart side of the `com.resonance/library` channel (MediaStore tags, embedded artwork, waveform peaks).
+- `lib/core/services/metadata_service.dart`: display info, priority user edits > file tags > file name.
+- `lib/features/player/controllers/player_controller.dart`: library scan, sort/grouping, queue, shuffle, gapless engine (ConcatenatingAudioSource holding current + next), fade-through crossfade, speed/pitch, sleep timer, session restore, home widget updates.
+- `lib/features/library/`: song rows, song options sheet, album/artist/genre/folder screen.
+- `lib/features/player/screens/`: library home (tabs + mini player) and now playing (waveform seek, swipe art, lyrics, queue editor, engine sheet).
+- `lib/features/equalizer/`: 10-band EQ, tone, preamp, leveler, amp, surround, custom presets, per-output profiles.
+- `android/app/src/main/kotlin/com/resonance/resonance/`:
+  - `EqualizerPlugin.kt`: DynamicsProcessing (Android 9+) 10-band EQ + preamp + leveler + limiter; falls back to the device Equalizer; LoudnessEnhancer, Virtualizer; output-route detection.
+  - `LibraryPlugin.kt`: MediaStore query, artwork extraction, sampled waveform.
+  - `ResonanceWidget.kt`: home-screen widget + `com.resonance/widget` channel.
+
+## Build
+
+- CI: `.github/workflows/build-apk.yml` builds on every push to `main` with Flutter 3.41.4 and commits `apk/resonance.apk` back to `main`. On failure it pushes the build log to the `ci-logs` branch (Actions logs are not readable from cloud sessions).
+- Flutter 3.50+ needs Gradle 9.3.1; the project is on Gradle 8.14 / AGP 8.11.1 / Kotlin 2.2.20, so build locally with Flutter 3.41.x unless Gradle is upgraded.
+- Release signing: `android/key.properties` + keystore (both gitignored). CI writes them from the secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`. Without them release builds use the debug key.
+- Tests: `flutter test` (LRC parsing and library filters).
+
+## State as of 2026-12-14
+
+- Redesign, library browsing, EQ engine, gapless/crossfade/speed/pitch, waveform seek, queue editor and widget are merged to `main`. The APK builds in CI but has not been tested on a device yet.
+- Pending: the signing secrets are not set yet, so CI APKs still use a throwaway key. The stale `ci-logs` branch can be deleted.
+- Known limits: crossfade is fade-out then fade-in (not overlapping, a second player would detach the EQ); the leveler is a compressor, not ReplayGain; genres need Android 11+; the scan covers Music and Download folders only.
