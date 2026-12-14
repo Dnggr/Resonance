@@ -38,6 +38,15 @@ void main() {
       final bands = fftBands(fft({500: 120}), 24);
       expect(bands.last, greaterThan(bands.first));
     });
+    test('one bass note lights one bar, not several', () {
+      expect(fftBands(fft({1: 120}), 24).where((b) => b > 0.5).length, 1);
+      expect(fftBands(fft({2: 120}), 24).where((b) => b > 0.5).length, 1);
+    });
+    test('quiet sound stays low, loud sound reaches the top', () {
+      expect(fftBands(fft({1: 3}), 24).first, lessThan(0.1));
+      expect(fftBands(fft({1: 10}), 24).first, lessThan(0.45));
+      expect(fftBands(fft({1: 127}), 24).first, greaterThan(0.9));
+    });
     test('values stay within 0..1', () {
       final loud = Uint8List.fromList(List.generate(1024, (i) => i.isEven ? 127 : 128));
       expect(fftBands(loud, 24), everyElement(inInclusiveRange(0.0, 1.0)));

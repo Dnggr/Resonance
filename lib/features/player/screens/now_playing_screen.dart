@@ -14,6 +14,7 @@ import '../../../core/services/pulse_math.dart';
 import '../../../core/services/metadata_service.dart';
 import '../../../core/services/listening.dart';
 import '../art_gestures.dart';
+import '../scope_painter.dart';
 import '../../../core/widgets/cyber.dart';
 import '../controllers/player_controller.dart';
 import '../../equalizer/screens/equalizer_screen.dart';
@@ -449,7 +450,7 @@ class _PlayerPageState extends State<_PlayerPage> {
           const ColoredBox(color: AppTheme.background),
           Opacity(opacity: 0.22, child: art),
           RepaintBoundary(
-            child: CustomPaint(painter: _ScopePainter(pulse.frame)),
+            child: CustomPaint(painter: ScopePainter(pulse.frame)),
           ),
           Positioned(
             left: 26,
@@ -817,59 +818,6 @@ class _WavePainter extends CustomPainter {
       old.peaks != peaks ||
       old.dragging != dragging ||
       old.pulse != pulse;
-}
-
-/// The art's visualizer: a glowing oscilloscope line over spectrum bars.
-class _ScopePainter extends CustomPainter {
-  final ValueListenable<PulseFrame> pulse;
-  _ScopePainter(this.pulse) : super(repaint: pulse);
-
-  static final _bar = Paint()..color = AppTheme.primary.withValues(alpha: 0.28);
-  static final _glow = Paint()
-    ..color = AppTheme.primary.withValues(alpha: 0.55)
-    ..style = PaintingStyle.stroke
-    ..strokeWidth = 6
-    ..strokeJoin = StrokeJoin.round
-    ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6);
-  static final _line = Paint()
-    ..color = AppTheme.primary
-    ..style = PaintingStyle.stroke
-    ..strokeWidth = 2
-    ..strokeJoin = StrokeJoin.round;
-  static final _axis = Paint()
-    ..color = AppTheme.ink.withValues(alpha: 0.08)
-    ..strokeWidth = 1;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final f = pulse.value;
-    final mid = size.height / 2;
-    canvas.drawLine(Offset(0, mid), Offset(size.width, mid), _axis);
-
-    // Spectrum: mirrored bars behind the line.
-    final n = f.bands.length;
-    final slot = size.width / n;
-    for (var i = 0; i < n; i++) {
-      final h = f.bands[i] * size.height * 0.42;
-      if (h < 1) continue;
-      canvas.drawRect(
-          Rect.fromLTWH(i * slot + slot * 0.2, mid - h, slot * 0.6, h * 2), _bar);
-    }
-
-    // Oscilloscope line.
-    final w = f.wave;
-    if (w.length < 2) return;
-    final amp = size.height * 0.34;
-    final path = Path()..moveTo(0, mid - w[0] * amp);
-    for (var i = 1; i < w.length; i++) {
-      path.lineTo(size.width * i / (w.length - 1), mid - w[i] * amp);
-    }
-    canvas.drawPath(path, _glow);
-    canvas.drawPath(path, _line);
-  }
-
-  @override
-  bool shouldRepaint(covariant _ScopePainter old) => old.pulse != pulse;
 }
 
 // ───────────────────────── transport ─────────────────────────
