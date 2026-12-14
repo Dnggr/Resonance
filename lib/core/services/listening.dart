@@ -19,9 +19,10 @@ Duration playThreshold(Duration total) {
   return half < cap ? half : cap;
 }
 
-/// The position jumped back (a repeat-one loop or a restart): count again.
+/// Playback went back to the very start (a repeat-one loop or a restart),
+/// so the next listen counts again. Works for clips of any length.
 bool shouldResetCount(Duration previous, Duration now) =>
-    now < previous - const Duration(seconds: 5);
+    now < previous && now <= const Duration(seconds: 2);
 
 /// Decides when the song that is playing has earned a play.
 class PlayCounter {
