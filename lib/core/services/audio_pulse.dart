@@ -81,6 +81,7 @@ class AudioPulse extends GetxService {
   String? _song;
   String? _envSong;
   double _phase = 0;
+  final BandMeter _meter = BandMeter(PulseFrame.bandCount);
   Timer? _ticker;
   StreamSubscription<Object?>? _sub;
   Future<void> _pending = Future.value();
@@ -163,6 +164,7 @@ class AudioPulse extends GetxService {
     if (_attached == 0 || !_playing || !_foreground) {
       await _stopCapture();
       _stopTicker();
+      _meter.reset();
       frame.value = PulseFrame.silent;
       return;
     }
@@ -245,8 +247,8 @@ class AudioPulse extends GetxService {
       }
     }
     if (!live.value) return;
-    final bands = smooth(frame.value.bands, fftBands(f, PulseFrame.bandCount));
-    frame.value = PulseFrame(wave, bands, level);
+    final bands = _meter.update(fftBands(f, PulseFrame.bandCount));
+    frame.value = PulseFrame(wave, bands, level, caps: List.of(_meter.caps));
   }
 
   /// One fallback frame from the envelope (called ~30 times a second).
@@ -259,7 +261,9 @@ class AudioPulse extends GetxService {
     }
     _phase += 0.08;
     final next = envelopeFrame(_env, position(), _phase);
-    frame.value = PulseFrame(next.wave, smooth(frame.value.bands, next.bands), next.level);
+    final bands = _meter.update(next.bands);
+    frame.value =
+        PulseFrame(next.wave, bands, next.level, caps: List.of(_meter.caps));
   }
 
   @override
