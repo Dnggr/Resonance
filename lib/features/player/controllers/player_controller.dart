@@ -610,7 +610,10 @@ class PlayerController extends GetxController {
       return;
     }
     final currentPath = currentSong?.path;
-    if (song.path == currentPath) return;
+    if (song.path == currentPath) {
+      _toast('NOW PLAYING', titleOf(song));
+      return;
+    }
 
     final newQueue = queue.where((s) => s.path != song.path).toList();
     final currentIdx = newQueue.indexWhere((s) => s.path == currentPath);
@@ -624,7 +627,10 @@ class PlayerController extends GetxController {
       playList([song], 0, 'Library');
       return;
     }
-    if (queue.any((s) => s.path == song.path)) return;
+    if (queue.any((s) => s.path == song.path)) {
+      _toast('ALREADY QUEUED', titleOf(song));
+      return;
+    }
     _updateQueue([...queue, song]);
     _toast('QUEUED', titleOf(song));
   }

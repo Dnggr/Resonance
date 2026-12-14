@@ -8,6 +8,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/models/song_metadata.dart';
 import '../../../core/services/library_service.dart';
 import '../../../core/services/metadata_service.dart';
+import '../../../core/services/listening.dart';
 import '../../../core/widgets/cyber.dart';
 import '../controllers/player_controller.dart';
 import '../../equalizer/screens/equalizer_screen.dart';
@@ -476,6 +477,19 @@ class _PlayerPageState extends State<_PlayerPage> {
                   ),
                 ]),
               ),
+              Obx(() {
+                final listening = Get.find<ListeningService>();
+                final fav = listening.favorites.contains(song.path);
+                return IconButton(
+                  tooltip: fav ? 'Remove from favorites' : 'Add to favorites',
+                  icon: Icon(fav ? Icons.favorite_sharp : Icons.favorite_border_sharp,
+                      color: fav ? AppTheme.primary : AppTheme.ink54),
+                  onPressed: () {
+                    Haptics.thud();
+                    listening.toggleFavorite(song.path);
+                  },
+                );
+              }),
               IconButton(
                 icon: const Icon(Icons.library_add_sharp, color: AppTheme.ink54),
                 onPressed: () => showAddToPlaylist(context, song.path),

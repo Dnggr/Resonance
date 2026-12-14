@@ -425,3 +425,57 @@ String fmtDuration(Duration d) {
   final s = d.inSeconds.remainder(60).toString().padLeft(2, '0');
   return h > 0 ? '$h:$m:$s' : '$m:$s';
 }
+
+/// A row you can swipe right or left to run an action. The row springs back;
+/// nothing is removed.
+class SwipeActions extends StatelessWidget {
+  final String id;
+  final Widget child;
+  final VoidCallback onRight;
+  final VoidCallback onLeft;
+  final String rightLabel;
+  final String leftLabel;
+  const SwipeActions({
+    super.key,
+    required this.id,
+    required this.child,
+    required this.onRight,
+    required this.onLeft,
+    this.rightLabel = 'PLAY NEXT',
+    this.leftLabel = 'QUEUE',
+  });
+
+  Widget _bg(String label, IconData icon, Color color, Alignment align) =>
+      Container(
+        color: color.withValues(alpha: 0.18),
+        alignment: align,
+        padding: const EdgeInsets.symmetric(horizontal: 20),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(icon, color: color, size: 18),
+          const SizedBox(width: 8),
+          Text(label, style: AppTheme.label.copyWith(color: color)),
+        ]),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    return Dismissible(
+      key: ValueKey('swipe-$id'),
+      direction: DismissDirection.horizontal,
+      dismissThresholds: const {
+        DismissDirection.startToEnd: 0.3,
+        DismissDirection.endToStart: 0.3,
+      },
+      background: _bg(rightLabel, Icons.queue_play_next_sharp, AppTheme.cyan,
+          Alignment.centerLeft),
+      secondaryBackground: _bg(leftLabel, Icons.playlist_add_sharp,
+          AppTheme.yellow, Alignment.centerRight),
+      confirmDismiss: (dir) async {
+        Haptics.thud();
+        dir == DismissDirection.startToEnd ? onRight() : onLeft();
+        return false;
+      },
+      child: child,
+    );
+  }
+}
