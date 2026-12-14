@@ -8,7 +8,8 @@ Offline Android music player in Flutter. Plays local files only; there is no dow
 - `lib/core/theme/app_theme.dart`: cyberpunk x Swiss theme. Near-black background, neon red `primary`, `cyan`, `yellow`; hairline borders, cut-corner panels, numbered section labels. `ink` is the light foreground colour; use `onPrimary` for text on neon fills.
 - `lib/core/widgets/cyber.dart`: shared UI (`SectionLabel`, `SheetHeader`, `SheetAction`, `ArtThumb`, `CyberKey`, `AlphaScroller`, `fmtDuration`).
 - `lib/core/services/library_service.dart`: Dart side of the `com.resonance/library` channel (MediaStore tags, embedded artwork, waveform peaks).
-- `lib/core/services/listening.dart`: favorites (`settings` key `library.favorites`), play history (`plays` box, keyed by FNV hash of the path because Hive keys max out at 255 bytes), `PlayCounter` (a play = 30 s or half the song), and the For You list logic.
+- `lib/core/services/listening.dart`: favorites (`settings` key `library.favorites`), play history (`plays` box), pruning of deleted files after each scan, `PlayCounter` (a play = 30 s or half the song), and the For You list logic.
+- `lib/core/utils/hive_keys.dart`: `safeKey` (FNV-1a hash). Hive keys max out at 255 bytes, which long non-ASCII paths exceed and corrupt the box, so every path-keyed box (`plays`, `song_metadata`, `waveforms`) uses `safeKey(path)` and keeps the path in the value. Old raw-path keys are migrated (`song_metadata`) or dropped (`waveforms`) at startup.
 - `lib/core/services/metadata_service.dart`: display info, priority user edits > file tags > file name.
 - `lib/features/player/controllers/player_controller.dart`: library scan, sort/grouping, queue, shuffle, gapless engine (ConcatenatingAudioSource holding current + next), fade-through crossfade, speed/pitch, sleep timer, session restore, home widget updates.
 - `lib/features/library/`: song rows (swipe right = play next, left = queue), song options sheet, album/artist/genre/folder screen, For You tab + smart-list screen.
@@ -25,6 +26,7 @@ Offline Android music player in Flutter. Plays local files only; there is no dow
 - Flutter 3.50+ needs Gradle 9.3.1; the project is on Gradle 8.14 / AGP 8.11.1 / Kotlin 2.2.20, so build locally with Flutter 3.41.x unless Gradle is upgraded.
 - Release signing: `android/key.properties` + keystore (both gitignored). CI writes them from the secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`. Without them release builds use the debug key.
 - Tests: `flutter test` (LRC parsing, library filters, listening/play counting, swipe and haptics widgets, art gestures).
+- Leave screens with `closeScreen(context)`, not `Get.back()`: GetX's back closes an open toast instead of the screen. `Get.back()` is still right for dialogs.
 - Library tabs switch by tapping only (TabBarView swipe is off) so row swipes never collide with tab swipes.
 
 ## State as of 2026-12-14

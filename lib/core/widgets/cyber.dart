@@ -479,3 +479,7 @@ class SwipeActions extends StatelessWidget {
     );
   }
 }
+
+/// Leaves the current screen. Unlike `Get.back()`, an open toast doesn't
+/// swallow the first press.
+void closeScreen(BuildContext context) => Navigator.of(context).maybePop();

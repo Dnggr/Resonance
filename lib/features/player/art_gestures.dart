@@ -20,3 +20,7 @@ Duration nudge(Duration pos, Duration total, ArtZone zone) {
   if (total > Duration.zero && target > total) return total;
   return target;
 }
+
+/// Swipe down to close: a long drag, or a medium one that's still moving.
+bool shouldCloseOnSwipe({required double distance, required double velocity}) =>
+    distance >= 120 || (distance >= 60 && velocity >= 500);

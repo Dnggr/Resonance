@@ -3,6 +3,7 @@ import 'package:get/get.dart';
 import '../../../core/services/metadata_service.dart';
 import '../../../core/utils/audio_files.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/cyber.dart' show closeScreen;
 import '../controllers/playlist_controller.dart';
 import '../../player/controllers/player_controller.dart';
 import '../../player/screens/now_playing_screen.dart';
@@ -22,7 +23,7 @@ class PlaylistScreen extends StatelessWidget {
             style: TextStyle(color: AppTheme.ink, fontWeight: FontWeight.bold)),
         leading: IconButton(
           icon: const Icon(Icons.arrow_back_ios_new_sharp, color: AppTheme.ink),
-          onPressed: () => Get.back(),
+          onPressed: () => closeScreen(context),
         ),
         actions: [
           IconButton(
@@ -253,7 +254,7 @@ class PlaylistDetailScreen extends StatelessWidget {
           leading: IconButton(
             icon:
                 const Icon(Icons.arrow_back_ios_new_sharp, color: AppTheme.ink),
-            onPressed: () => Get.back(),
+            onPressed: () => closeScreen(context),
           ),
         ),
         body: pl.songPaths.isEmpty

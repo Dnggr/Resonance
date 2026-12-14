@@ -183,7 +183,7 @@ class SmartListScreen extends StatelessWidget {
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(8, 4, 8, 0),
                 child: Row(children: [
-                  IconButton(icon: const Icon(Icons.arrow_back_sharp), onPressed: Get.back),
+                  IconButton(icon: const Icon(Icons.arrow_back_sharp), onPressed: () => closeScreen(context)),
                   const Spacer(),
                   Text('FOR YOU', style: AppTheme.label.copyWith(color: AppTheme.primary)),
                   const SizedBox(width: 12),

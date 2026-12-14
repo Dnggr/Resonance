@@ -19,7 +19,7 @@ class EqualizerScreen extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.fromLTRB(4, 4, 12, 0),
               child: Row(children: [
-                IconButton(icon: const Icon(Icons.arrow_back_sharp), onPressed: Get.back),
+                IconButton(icon: const Icon(Icons.arrow_back_sharp), onPressed: () => closeScreen(context)),
                 const Spacer(),
                 Text(on ? 'ENGINE ON' : 'BYPASS',
                     style: AppTheme.label
