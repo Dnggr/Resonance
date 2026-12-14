@@ -5,27 +5,33 @@ import 'package:get/get.dart';
 import 'package:just_audio/just_audio.dart';
 import '../../features/player/controllers/player_controller.dart';
 
+/// Lock screen / notification / headset bridge. The queue logic lives in
+/// [PlayerController]; this only mirrors state and forwards buttons.
 class ResonanceAudioHandler extends BaseAudioHandler
     with QueueHandler, SeekHandler {
   final AudioPlayer player;
 
   ResonanceAudioHandler(this.player) {
-    _init();
-  }
-
-  void _init() {
     player.playbackEventStream.listen(
       _broadcastState,
       onError: (Object e, StackTrace st) {
         debugPrint('AudioHandler playbackEventStream error: $e');
       },
     );
+    player.durationStream.listen((d) {
+      final item = mediaItem.value;
+      if (d != null && item != null && item.duration != d) {
+        mediaItem.add(item.copyWith(duration: d));
+      }
+    });
   }
+
+  PlayerController? get _ctrl =>
+      Get.isRegistered<PlayerController>() ? Get.find<PlayerController>() : null;
 
   void _broadcastState(PlaybackEvent event) {
     final playing = player.playing;
-
-    final processingState = {
+    final processingState = const {
           ProcessingState.idle: AudioProcessingState.idle,
           ProcessingState.loading: AudioProcessingState.loading,
           ProcessingState.buffering: AudioProcessingState.buffering,
@@ -56,30 +62,23 @@ class ResonanceAudioHandler extends BaseAudioHandler
     ));
   }
 
-  Future<void> playFile(String path, MediaItem item,
-      {Duration? startAt}) async {
-    mediaItem.add(item);
-    final duration = await player.setFilePath(path, initialPosition: startAt);
-    if (duration != null && mediaItem.value?.id == item.id) {
-      mediaItem.add(item.copyWith(duration: duration));
-    }
-    unawaited(player.play());
+  void setCurrent(MediaItem item) {
+    final d = player.duration;
+    mediaItem.add(item.duration == null && d != null && item.id == mediaItem.value?.id
+        ? item.copyWith(duration: d)
+        : item);
   }
 
   @override
   Future<void> updateMediaItem(MediaItem mediaItem) async {
     this.mediaItem.add(mediaItem);
-    try {
-      _broadcastState(PlaybackEvent(
-        processingState: player.processingState,
-        updateTime: DateTime.now(),
-        updatePosition: player.position,
-        bufferedPosition: player.bufferedPosition,
-        icyMetadata: null,
-        duration: player.duration,
-        currentIndex: null,
-      ));
-    } catch (_) {}
+    _broadcastState(PlaybackEvent(
+      processingState: player.processingState,
+      updateTime: DateTime.now(),
+      updatePosition: player.position,
+      bufferedPosition: player.bufferedPosition,
+      duration: player.duration,
+    ));
   }
 
   @override
@@ -98,13 +97,27 @@ class ResonanceAudioHandler extends BaseAudioHandler
   }
 
   @override
-  Future<void> play() => player.play();
+  Future<void> play() async {
+    final ctrl = _ctrl;
+    if (ctrl != null && !player.playing) {
+      ctrl.togglePlay();
+    } else {
+      await player.play();
+    }
+  }
 
   @override
   Future<void> pause() => player.pause();
 
   @override
-  Future<void> seek(Duration position) => player.seek(position);
+  Future<void> seek(Duration position) async {
+    final ctrl = _ctrl;
+    if (ctrl != null) {
+      ctrl.seekTo(position);
+    } else {
+      await player.seek(position);
+    }
+  }
 
   @override
   Future<void> stop() async {
@@ -113,22 +126,10 @@ class ResonanceAudioHandler extends BaseAudioHandler
   }
 
   @override
-  Future<void> skipToNext() async {
-    try {
-      Get.find<PlayerController>().playNext();
-    } catch (e) {
-      debugPrint('skipToNext: PlayerController not found: $e');
-    }
-  }
+  Future<void> skipToNext() async => _ctrl?.playNext();
 
   @override
-  Future<void> skipToPrevious() async {
-    try {
-      Get.find<PlayerController>().playPrev();
-    } catch (e) {
-      debugPrint('skipToPrevious: PlayerController not found: $e');
-    }
-  }
+  Future<void> skipToPrevious() async => _ctrl?.playPrev();
 
   @override
   Future<void> onTaskRemoved() async {

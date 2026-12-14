@@ -4,13 +4,16 @@ import 'dart:math';
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:hive/hive.dart';
-import 'package:just_audio/just_audio.dart';
+import 'package:just_audio/just_audio.dart' hide LoopMode;
+import 'package:just_audio/just_audio.dart' as ja show LoopMode;
 import 'package:path_provider/path_provider.dart';
 import 'package:permission_handler/permission_handler.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/services/audio_handler.dart';
+import '../../../core/services/library_service.dart';
 import '../../../core/services/metadata_service.dart';
 import '../../equalizer/controllers/equalizer_controller.dart';
 import '../../playlist/controllers/playlist_controller.dart';
@@ -22,6 +25,11 @@ class SongFile {
   final String ext;
   const SongFile({required this.path, required this.name, required this.ext});
 
+  String get folder {
+    final slash = path.lastIndexOf('/');
+    return slash > 0 ? path.substring(0, slash) : '/';
+  }
+
   @override
   bool operator ==(Object other) => other is SongFile && other.path == path;
   @override
@@ -29,6 +37,20 @@ class SongFile {
 }
 
 enum LoopMode { none, one, all }
+
+enum SongSort { title, artist, album, dateAdded, duration }
+
+extension SongSortLabel on SongSort {
+  String get label => switch (this) {
+        SongSort.title => 'Title',
+        SongSort.artist => 'Artist',
+        SongSort.album => 'Album',
+        SongSort.dateAdded => 'Date added',
+        SongSort.duration => 'Duration',
+      };
+}
+
+const _widgetChannel = MethodChannel('com.resonance/widget');
 
 class PlayerController extends GetxController {
   final AudioPlayer player;
@@ -62,6 +84,15 @@ class PlayerController extends GetxController {
   Rx<LoopMode> loopMode = LoopMode.none.obs;
   RxBool shuffleEnabled = false.obs;
 
+  final Rx<SongSort> sort = SongSort.title.obs;
+  final RxBool sortDescending = false.obs;
+
+  // Engine
+  final RxInt crossfadeSeconds = 0.obs;
+  final RxBool gapless = true.obs;
+  final RxDouble speed = 1.0.obs;
+  final RxDouble pitch = 1.0.obs;
+
   final List<int> _shuffleOrder = [];
   int _shufflePos = 0;
   final Random _random = Random();
@@ -71,10 +102,16 @@ class PlayerController extends GetxController {
 
   DateTime _lastPositionUpdate = DateTime.now();
   final List<StreamSubscription<dynamic>> _subscriptions = [];
-  StreamSubscription<ProcessingState>? _eqInitSub;
   AppLifecycleListener? _lifecycle;
   Timer? _searchDebounce;
   int _playToken = 0;
+
+  ConcatenatingAudioSource? _playlist;
+  String? _nextPath;
+  bool _advancing = false;
+
+  Timer? _fadeTimer;
+  bool _fadingOut = false;
 
   Duration? _pendingStart;
   DateTime _lastSessionSave = DateTime.now();
@@ -82,11 +119,130 @@ class PlayerController extends GetxController {
   final Rxn<DateTime> sleepAt = Rxn<DateTime>();
   final RxBool sleepAfterTrack = false.obs;
 
+  String _widgetState = '';
+
   Box<dynamic>? get _settings =>
       Hive.isBoxOpen('settings') ? Hive.box<dynamic>('settings') : null;
 
   final Set<String> _hidden = {};
   final RxInt hiddenCount = 0.obs;
+
+  MetadataService? get _meta =>
+      Get.isRegistered<MetadataService>() ? Get.find<MetadataService>() : null;
+
+  LibraryService? get _lib =>
+      Get.isRegistered<LibraryService>() ? Get.find<LibraryService>() : null;
+
+  // ───────────────────────── lifecycle ─────────────────────────
+
+  @override
+  void onInit() {
+    super.onInit();
+    _restoreEngine();
+    _subscriptions.addAll([
+      player.positionStream.listen(_onPosition),
+      player.durationStream.listen((d) => duration.value = d ?? Duration.zero),
+      player.playingStream.listen((p) {
+        isPlaying.value = p;
+        if (!p) _saveSession();
+        _updateWidget();
+      }),
+      player.processingStateStream.listen((s) {
+        if (s == ProcessingState.completed) _onTrackComplete();
+      }),
+      player.currentIndexStream.listen(_onSourceIndex),
+      player.androidAudioSessionIdStream.listen((id) {
+        if (id != null) _initEqualizer(id);
+      }),
+    ]);
+
+    _loadHidden();
+    loadSongs().then((_) => _restoreSession());
+    _lifecycle = AppLifecycleListener(
+      onResume: () {
+        if (!isLoading.value) refreshLibrary();
+      },
+      onPause: _saveSession,
+    );
+  }
+
+  @override
+  void onClose() {
+    for (final sub in _subscriptions) {
+      sub.cancel();
+    }
+    _lifecycle?.dispose();
+    _sleepTimer?.cancel();
+    _searchDebounce?.cancel();
+    _fadeTimer?.cancel();
+    if (_handler == null) player.dispose();
+    super.onClose();
+  }
+
+  // ───────────────────────── engine settings ─────────────────────────
+
+  void _restoreEngine() {
+    final saved = _settings?.get('engine');
+    if (saved is Map) {
+      final cf = saved['crossfade'];
+      final sp = saved['speed'];
+      final pi = saved['pitch'];
+      if (cf is int) crossfadeSeconds.value = cf.clamp(0, 12);
+      if (sp is double) speed.value = sp.clamp(0.5, 2.0);
+      if (pi is double) pitch.value = pi.clamp(0.5, 2.0);
+      gapless.value = saved['gapless'] != false;
+    }
+    final s = _settings?.get('library.sort');
+    if (s is int && s >= 0 && s < SongSort.values.length) {
+      sort.value = SongSort.values[s];
+    }
+    sortDescending.value = _settings?.get('library.sortDesc') == true;
+    if (speed.value != 1.0) player.setSpeed(speed.value);
+    if (pitch.value != 1.0) _safePitch(pitch.value);
+  }
+
+  void _saveEngine() {
+    _settings?.put('engine', {
+      'crossfade': crossfadeSeconds.value,
+      'speed': speed.value,
+      'pitch': pitch.value,
+      'gapless': gapless.value,
+    });
+  }
+
+  void setCrossfade(int seconds) {
+    crossfadeSeconds.value = seconds.clamp(0, 12);
+    if (crossfadeSeconds.value == 0) _setVolumeNow(1);
+    _saveEngine();
+  }
+
+  void setGapless(bool on) {
+    gapless.value = on;
+    _saveEngine();
+    _refreshNext();
+  }
+
+  void setSpeed(double value) {
+    speed.value = (value * 20).round() / 20;
+    player.setSpeed(speed.value);
+    _saveEngine();
+  }
+
+  void setPitch(double value) {
+    pitch.value = (value * 20).round() / 20;
+    _safePitch(pitch.value);
+    _saveEngine();
+  }
+
+  void _safePitch(double v) {
+    try {
+      player.setPitch(v);
+    } catch (e) {
+      debugPrint('Pitch not supported: $e');
+    }
+  }
+
+  // ───────────────────────── hidden / sort ─────────────────────────
 
   void _loadHidden() {
     final saved = _settings?.get('library.hidden');
@@ -113,44 +269,77 @@ class PlayerController extends GetxController {
     if (_hidden.isEmpty) return;
     _hidden.clear();
     _saveHidden();
-    await refreshLibrary();
+    await refreshLibrary(force: true);
   }
 
-  MetadataService? get _meta =>
-      Get.isRegistered<MetadataService>() ? Get.find<MetadataService>() : null;
-
-  @override
-  void onInit() {
-    super.onInit();
-    _subscriptions.addAll([
-      player.positionStream.listen((p) {
-        if (_pendingStart != null) return;
-        final now = DateTime.now();
-        if (now.difference(_lastPositionUpdate).inMilliseconds >= 250) {
-          position.value = p;
-          _lastPositionUpdate = now;
-        }
-        if (now.difference(_lastSessionSave).inSeconds >= 15) _saveSession();
-      }),
-      player.durationStream.listen((d) => duration.value = d ?? Duration.zero),
-      player.playingStream.listen((p) {
-        isPlaying.value = p;
-        if (!p) _saveSession();
-      }),
-      player.processingStateStream.listen((s) {
-        if (s == ProcessingState.completed) _onTrackComplete();
-      }),
-    ]);
-
-    _loadHidden();
-    loadSongs().then((_) => _restoreSession());
-    _lifecycle = AppLifecycleListener(
-      onResume: () {
-        if (!isLoading.value) refreshLibrary();
-      },
-      onPause: _saveSession,
-    );
+  void setSort(SongSort mode) {
+    if (sort.value == mode) {
+      sortDescending.value = !sortDescending.value;
+    } else {
+      sort.value = mode;
+      sortDescending.value = mode == SongSort.dateAdded;
+    }
+    _settings?.put('library.sort', sort.value.index);
+    _settings?.put('library.sortDesc', sortDescending.value);
+    songs.assignAll(sorted(songs));
+    _applyFilter();
   }
+
+  String titleOf(SongFile s) => _meta?.displayTitle(s.path, s.name) ?? s.name;
+  String artistOf(SongFile s) => _meta?.displayArtist(s.path) ?? 'Unknown Artist';
+  String albumOf(SongFile s) => _meta?.displayAlbum(s.path) ?? 'Unknown Album';
+  String genreOf(SongFile s) => _meta?.displayGenre(s.path) ?? 'Unknown Genre';
+  TrackTags? tagsOf(SongFile s) => _lib?.tags(s.path);
+
+  List<SongFile> sorted(Iterable<SongFile> list, {SongSort? by, bool? desc}) {
+    final mode = by ?? sort.value;
+    final reverse = desc ?? sortDescending.value;
+    String low(String v) => v.toLowerCase();
+    int cmp(SongFile a, SongFile b) {
+      final r = switch (mode) {
+        SongSort.title => low(titleOf(a)).compareTo(low(titleOf(b))),
+        SongSort.artist => low(artistOf(a)).compareTo(low(artistOf(b))),
+        SongSort.album => low(albumOf(a)).compareTo(low(albumOf(b))),
+        SongSort.dateAdded => (tagsOf(a)?.dateAdded ?? 0)
+            .compareTo(tagsOf(b)?.dateAdded ?? 0),
+        SongSort.duration => (tagsOf(a)?.durationMs ?? 0)
+            .compareTo(tagsOf(b)?.durationMs ?? 0),
+      };
+      return r != 0 ? r : low(titleOf(a)).compareTo(low(titleOf(b)));
+    }
+
+    final out = list.toList()..sort(cmp);
+    return reverse ? out.reversed.toList() : out;
+  }
+
+  /// Album order: disc track number, then title.
+  List<SongFile> albumOrder(Iterable<SongFile> list) {
+    final out = list.toList()
+      ..sort((a, b) {
+        final ta = tagsOf(a)?.track ?? 0;
+        final tb = tagsOf(b)?.track ?? 0;
+        if (ta != tb) return ta.compareTo(tb);
+        return titleOf(a).toLowerCase().compareTo(titleOf(b).toLowerCase());
+      });
+    return out;
+  }
+
+  Map<String, List<SongFile>> groupBy(String Function(SongFile) key) {
+    final map = <String, List<SongFile>>{};
+    for (final s in songs) {
+      map.putIfAbsent(key(s), () => []).add(s);
+    }
+    final keys = map.keys.toList()
+      ..sort((a, b) {
+        final ua = a.startsWith('Unknown');
+        final ub = b.startsWith('Unknown');
+        if (ua != ub) return ua ? 1 : -1;
+        return a.toLowerCase().compareTo(b.toLowerCase());
+      });
+    return {for (final k in keys) k: map[k]!};
+  }
+
+  // ───────────────────────── session ─────────────────────────
 
   void _saveQueue() {
     _settings?.put('session.queue', queue.map((s) => s.path).toList());
@@ -220,15 +409,20 @@ class PlayerController extends GetxController {
       _pendingStart = start;
       duration.value = total;
       position.value = start;
+      _updateWidget();
     } catch (e) {
       debugPrint('Session restore failed (non-fatal): $e');
     }
   }
 
+  // ───────────────────────── sleep / shuffle all ─────────────────────────
+
   void setSleepTimer(Duration? after) {
     _sleepTimer?.cancel();
     _sleepTimer = null;
+    final wasAfterTrack = sleepAfterTrack.value;
     sleepAfterTrack.value = false;
+    if (wasAfterTrack) _refreshNext();
     if (after == null) {
       sleepAt.value = null;
       return;
@@ -236,22 +430,30 @@ class PlayerController extends GetxController {
     sleepAt.value = DateTime.now().add(after);
     _sleepTimer = Timer(after, () {
       sleepAt.value = null;
-      player.pause();
+      _fadeTo(0, const Duration(seconds: 4), then: () {
+        player.pause();
+        _setVolumeNow(1);
+      });
     });
   }
 
   void setSleepAfterTrack() {
     setSleepTimer(null);
     sleepAfterTrack.value = true;
+    _refreshNext();
   }
 
   bool get sleepTimerActive => sleepAt.value != null || sleepAfterTrack.value;
 
-  void shuffleAll() {
-    if (songs.isEmpty) return;
+  void shuffleAll([List<SongFile>? from, String source = 'Library']) {
+    final pool = from ?? songs;
+    if (pool.isEmpty) return;
     shuffleEnabled.value = true;
-    playSongFile(songs[_random.nextInt(songs.length)]);
+    final start = pool[_random.nextInt(pool.length)];
+    playList(pool, pool.indexOf(start), source);
   }
+
+  // ───────────────────────── library scan ─────────────────────────
 
   Future<List<SongFile>> _scanLibrary() async {
     final dirs = await _getMusicDirs();
@@ -261,15 +463,14 @@ class PlayerController extends GetxController {
     return found
         .where((e) => !_hidden.contains(e[1]) && seen.add(e[1]))
         .map((e) => SongFile(path: e[1], name: e[0], ext: e[2]))
-        .toList()
-      ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+        .toList();
   }
 
-  bool _matches(SongFile song, String lowerQuery) {
-    if (song.name.toLowerCase().contains(lowerQuery)) return true;
-    final meta = _meta?.get(song.path);
-    return (meta?.customTitle ?? '').toLowerCase().contains(lowerQuery) ||
-        (meta?.customArtist ?? '').toLowerCase().contains(lowerQuery);
+  bool _matches(SongFile song, String q) {
+    if (song.name.toLowerCase().contains(q)) return true;
+    return titleOf(song).toLowerCase().contains(q) ||
+        artistOf(song).toLowerCase().contains(q) ||
+        albumOf(song).toLowerCase().contains(q);
   }
 
   void _applyFilter() {
@@ -278,15 +479,15 @@ class PlayerController extends GetxController {
         .assignAll(q.isEmpty ? songs : songs.where((s) => _matches(s, q)));
   }
 
-  Future<void> refreshLibrary() async {
+  Future<void> refreshLibrary({bool force = false}) async {
     try {
       final scanned = await _scanLibrary();
       final known = songs.map((s) => s.path).toSet();
-      if (scanned.length == songs.length &&
-          scanned.every((s) => known.contains(s.path))) {
-        return;
-      }
-      songs.assignAll(scanned);
+      final same = scanned.length == songs.length &&
+          scanned.every((s) => known.contains(s.path));
+      if (same && !force) return;
+      await _lib?.refreshTags();
+      songs.assignAll(sorted(scanned));
       _applyFilter();
       if (Get.isRegistered<PlaylistController>()) {
         Get.find<PlaylistController>().pruneMissingSongs();
@@ -299,21 +500,19 @@ class PlayerController extends GetxController {
   void filterSongs(String query) {
     searchQuery.value = query;
     _searchDebounce?.cancel();
-
     if (query.trim().isEmpty) {
       _applyFilter();
       return;
     }
-    _searchDebounce = Timer(const Duration(milliseconds: 300), _applyFilter);
+    _searchDebounce = Timer(const Duration(milliseconds: 250), _applyFilter);
   }
 
   List<String> getSearchSuggestions(String query) {
     final q = query.trim().toLowerCase();
     if (q.length < 2) return [];
-    final meta = _meta;
     return songs
         .where((s) => _matches(s, q))
-        .map((s) => meta?.displayTitle(s.path, s.name) ?? s.name)
+        .map(titleOf)
         .toSet()
         .take(6)
         .toList();
@@ -324,7 +523,9 @@ class PlayerController extends GetxController {
     error.value = '';
     try {
       await _requestPermissions();
-      songs.assignAll(await _scanLibrary());
+      final scanned = await _scanLibrary();
+      await _lib?.refreshTags();
+      songs.assignAll(sorted(scanned));
       _applyFilter();
     } catch (e) {
       error.value = 'Could not load songs: $e';
@@ -333,32 +534,32 @@ class PlayerController extends GetxController {
     }
   }
 
+  // ───────────────────────── queue entry points ─────────────────────────
+
   Future<void> playSongFile(SongFile song) async {
-    final allSongs = List<SongFile>.from(songs);
-    var start = allSongs.indexWhere((s) => s.path == song.path);
+    final list = List<SongFile>.from(filteredSongs.isNotEmpty ? filteredSongs : songs);
+    var start = list.indexWhere((s) => s.path == song.path);
     if (start < 0) {
-      allSongs.insert(0, song);
+      list.insert(0, song);
       start = 0;
     }
-    queue.assignAll(allSongs);
-    queueSource.value = 'Library';
-    queueIndex.value = start;
-    _buildShuffleOrder(start);
-    _saveQueue();
-    await _playCurrentQueueItem();
+    await playList(list, start, 'Library');
   }
 
-  Future<void> playFromPlaylist(
-      List<SongFile> playlistSongs, int startIndex, String playlistName) async {
-    if (playlistSongs.isEmpty) return;
-    final safeStart = startIndex.clamp(0, playlistSongs.length - 1);
-    queue.assignAll(playlistSongs);
-    queueSource.value = playlistName;
+  Future<void> playList(List<SongFile> list, int startIndex, String source) async {
+    if (list.isEmpty) return;
+    final safeStart = startIndex.clamp(0, list.length - 1);
+    queue.assignAll(list);
+    queueSource.value = source;
     queueIndex.value = safeStart;
     _buildShuffleOrder(safeStart);
     _saveQueue();
     await _playCurrentQueueItem();
   }
+
+  Future<void> playFromPlaylist(
+          List<SongFile> playlistSongs, int startIndex, String playlistName) =>
+      playList(playlistSongs, startIndex, playlistName);
 
   void _updateQueue(List<SongFile> newQueue, {String? playNextPath}) {
     final currentPath = currentSong?.path;
@@ -395,16 +596,12 @@ class PlayerController extends GetxController {
     queueIndex.value =
         currentPath == null ? -1 : indexOfPath[currentPath] ?? -1;
     _saveQueue();
+    _refreshNext();
   }
 
   void addToPlayNext(SongFile song) {
     if (queue.isEmpty) {
-      queue.assignAll([song]);
-      queueSource.value = 'Library';
-      queueIndex.value = 0;
-      _buildShuffleOrder(0);
-      _saveQueue();
-      _playCurrentQueueItem();
+      playList([song], 0, 'Library');
       return;
     }
     final currentPath = currentSong?.path;
@@ -414,15 +611,17 @@ class PlayerController extends GetxController {
     final currentIdx = newQueue.indexWhere((s) => s.path == currentPath);
     newQueue.insert(currentIdx + 1, song);
     _updateQueue(newQueue, playNextPath: song.path);
+    _toast('UP NEXT', titleOf(song));
+  }
 
-    Get.snackbar('Up Next', '"${song.name}" added to play next',
-        backgroundColor: AppTheme.yellow,
-        colorText: AppTheme.ink,
-        borderColor: AppTheme.ink,
-        borderWidth: 2,
-        borderRadius: 4,
-        duration: const Duration(seconds: 2),
-        snackPosition: SnackPosition.BOTTOM);
+  void addToQueueEnd(SongFile song) {
+    if (queue.isEmpty) {
+      playList([song], 0, 'Library');
+      return;
+    }
+    if (queue.any((s) => s.path == song.path)) return;
+    _updateQueue([...queue, song]);
+    _toast('QUEUED', titleOf(song));
   }
 
   void reorderQueue(int oldIndex, int newIndex) {
@@ -440,19 +639,68 @@ class PlayerController extends GetxController {
     _updateQueue(List<SongFile>.from(queue)..removeAt(index));
   }
 
-  MediaItem _mediaItemFor(SongFile song, {Duration? duration}) {
-    final meta = _meta;
-    final artPath = meta?.artImagePath(song.path);
+  void clearUpcoming() {
+    final current = currentSong;
+    if (current == null) return;
+    _updateQueue([current]);
+  }
+
+  void _toast(String title, String body) {
+    if (Get.context == null) return;
+    Get.snackbar(title, body,
+        backgroundColor: AppTheme.surfaceHi,
+        colorText: AppTheme.ink,
+        borderColor: AppTheme.primary,
+        borderWidth: 1,
+        borderRadius: 0,
+        duration: const Duration(seconds: 2),
+        snackPosition: SnackPosition.BOTTOM);
+  }
+
+  // ───────────────────────── playback engine ─────────────────────────
+
+  MediaItem _mediaItemFor(SongFile song, {String? art}) {
+    final custom = _meta?.artImagePath(song.path);
+    final artPath =
+        custom != null && File(custom).existsSync() ? custom : art;
     return MediaItem(
       id: song.path,
-      title: meta?.displayTitle(song.path, song.name) ?? song.name,
-      artist: meta?.displayArtist(song.path) ?? 'Unknown Artist',
-      album: meta?.displayAlbum(song.path) ?? song.ext.toUpperCase(),
-      artUri: artPath != null && File(artPath).existsSync()
-          ? Uri.file(artPath)
-          : null,
-      duration: duration,
+      title: titleOf(song),
+      artist: artistOf(song),
+      album: albumOf(song),
+      artUri: artPath != null ? Uri.file(artPath) : null,
     );
+  }
+
+  Future<void> _publishNowPlaying(SongFile song) async {
+    final handler = _handler;
+    handler?.setCurrent(_mediaItemFor(song));
+    _updateWidget();
+    final art = await _lib?.artwork(song.path);
+    if (art != null && currentSong?.path == song.path) {
+      handler?.setCurrent(_mediaItemFor(song, art: art));
+      _updateWidget(art: art);
+    }
+  }
+
+  AudioSource _source(SongFile song) =>
+      AudioSource.file(song.path, tag: song.path);
+
+  /// What plays after the current song when it ends on its own.
+  SongFile? _peekNext() {
+    if (queue.isEmpty || !gapless.value) return null;
+    if (sleepAfterTrack.value || loopMode.value == LoopMode.one) return null;
+    if (shuffleEnabled.value) {
+      if (_shufflePos < _shuffleOrder.length - 1) {
+        final i = _shuffleOrder[_shufflePos + 1];
+        return i < queue.length ? queue[i] : null;
+      }
+      return null;
+    }
+    final i = queueIndex.value;
+    if (i < queue.length - 1) return queue[i + 1];
+    if (loopMode.value == LoopMode.all && queue.length > 1) return queue[0];
+    return null;
   }
 
   Future<void> _playCurrentQueueItem({Duration? startAt}) async {
@@ -460,62 +708,171 @@ class PlayerController extends GetxController {
     if (song == null) return;
     final token = ++_playToken;
     _pendingStart = null;
-
-    await _eqInitSub?.cancel();
-    _eqInitSub = null;
+    _cancelFade();
+    _setVolumeNow(1);
     position.value = startAt ?? Duration.zero;
 
+    final next = _peekNext();
+    _nextPath = next?.path;
+    final playlist = ConcatenatingAudioSource(
+      useLazyPreparation: true,
+      children: [_source(song), if (next != null) _source(next)],
+    );
+    _playlist = playlist;
+    unawaited(_publishNowPlaying(song));
+
     try {
-      final handler = _handler;
-      if (handler != null) {
-        await handler.playFile(song.path, _mediaItemFor(song),
-            startAt: startAt);
-      } else {
-        await player.setFilePath(song.path, initialPosition: startAt);
-        unawaited(player.play());
-      }
+      await player.setAudioSource(playlist,
+          initialIndex: 0, initialPosition: startAt);
       if (token != _playToken) return;
+      await player.setLoopMode(
+          loopMode.value == LoopMode.one ? ja.LoopMode.one : ja.LoopMode.off);
+      unawaited(player.play());
       error.value = '';
       _saveSession();
-      _scheduleEqInit();
     } on PlayerInterruptedException {
       return;
     } catch (e) {
       debugPrint('Playback error: $e');
       if (token != _playToken) return;
       error.value = 'Cannot play: ${song.name}';
-      if (Get.context != null) {
-        Get.snackbar('Playback error', error.value,
-            backgroundColor: AppTheme.yellow,
-            colorText: AppTheme.ink,
-            borderColor: AppTheme.ink,
-            borderWidth: 2,
-            borderRadius: 4,
-            duration: const Duration(seconds: 3),
-            snackPosition: SnackPosition.BOTTOM);
-      }
+      _toast('PLAYBACK ERROR', error.value);
     }
   }
 
-  void _scheduleEqInit() {
-    _eqInitSub?.cancel();
-    _eqInitSub = null;
+  /// Re-aligns the preloaded "next" slot after queue / mode changes.
+  Future<void> _refreshNext() async {
+    final playlist = _playlist;
+    if (playlist == null || _pendingStart != null) return;
+    final want = _peekNext();
+    if (want?.path == _nextPath) return;
+    try {
+      if ((player.currentIndex ?? 0) != 0) return;
+      if (playlist.length > 1) await playlist.removeRange(1, playlist.length);
+      _nextPath = null;
+      if (want != null && identical(playlist, _playlist)) {
+        await playlist.add(_source(want));
+        _nextPath = want.path;
+      }
+    } catch (e) {
+      debugPrint('Next-slot refresh failed (non-fatal): $e');
+    }
+  }
 
-    if (player.processingState == ProcessingState.ready) {
-      _initEqualizer();
+  /// Player rolled into the preloaded song without a gap.
+  Future<void> _onSourceIndex(int? index) async {
+    final playlist = _playlist;
+    if (index == null || index == 0 || playlist == null || _advancing) return;
+    _advancing = true;
+    try {
+      final expected = _nextPath;
+      _advancePointer();
+      final song = currentSong;
+      if (song == null || song.path != expected) {
+        await _playCurrentQueueItem();
+        return;
+      }
+      _nextPath = null;
+      position.value = Duration.zero;
+      unawaited(_publishNowPlaying(song));
+      _saveSession();
+      _fadeIn();
+      if (identical(playlist, _playlist) && playlist.length > 1) {
+        await playlist.removeAt(0);
+      }
+      await _refreshNext();
+    } catch (e) {
+      debugPrint('Gapless advance failed: $e');
+    } finally {
+      _advancing = false;
+    }
+  }
+
+  void _advancePointer() {
+    if (shuffleEnabled.value) {
+      if (_shuffleOrder.isEmpty) _buildShuffleOrder(queueIndex.value);
+      if (_shufflePos < _shuffleOrder.length - 1) {
+        _shufflePos++;
+      } else {
+        _rebuildShuffleOrderFromScratch();
+      }
+      queueIndex.value = _shuffleOrder[_shufflePos];
+    } else {
+      queueIndex.value = (queueIndex.value + 1) % queue.length;
+    }
+  }
+
+  // ── fades ──
+
+  void _onPosition(Duration p) {
+    if (_pendingStart != null) return;
+    final now = DateTime.now();
+    if (now.difference(_lastPositionUpdate).inMilliseconds >= 200) {
+      position.value = p;
+      _lastPositionUpdate = now;
+    }
+    if (now.difference(_lastSessionSave).inSeconds >= 15) _saveSession();
+
+    final fade = crossfadeSeconds.value;
+    if (fade <= 0) return;
+    final total = player.duration;
+    if (total == null || total.inSeconds < fade * 3) return;
+    final remaining = total - p;
+    final window = Duration(seconds: fade);
+    final hasNext = loopMode.value != LoopMode.one &&
+        !sleepAfterTrack.value &&
+        (_nextPath != null || _hasNextInOrder || loopMode.value == LoopMode.all);
+    if (!_fadingOut && hasNext && player.playing && remaining <= window &&
+        remaining > Duration.zero) {
+      _fadingOut = true;
+      _fadeTo(0, remaining);
+    } else if (_fadingOut && remaining > window + const Duration(seconds: 1)) {
+      _fadingOut = false;
+      _cancelFade();
+      _setVolumeNow(1);
+    }
+  }
+
+  void _fadeIn() {
+    _fadingOut = false;
+    final fade = crossfadeSeconds.value;
+    if (fade <= 0) {
+      _setVolumeNow(1);
       return;
     }
-
-    _eqInitSub = player.processingStateStream
-        .where((s) => s == ProcessingState.ready)
-        .take(1)
-        .listen((_) => _initEqualizer());
+    _setVolumeNow(0);
+    _fadeTo(1, Duration(seconds: fade));
   }
 
-  Future<void> _initEqualizer() async {
+  void _fadeTo(double target, Duration over, {VoidCallback? then}) {
+    _cancelFade();
+    final start = player.volume;
+    final steps = max(1, over.inMilliseconds ~/ 50);
+    var i = 0;
+    _fadeTimer = Timer.periodic(const Duration(milliseconds: 50), (t) {
+      i++;
+      final v = start + (target - start) * (i / steps);
+      player.setVolume(v.clamp(0.0, 1.0));
+      if (i >= steps) {
+        t.cancel();
+        then?.call();
+      }
+    });
+  }
+
+  void _cancelFade() {
+    _fadeTimer?.cancel();
+    _fadeTimer = null;
+  }
+
+  void _setVolumeNow(double v) {
+    if (player.volume != v) player.setVolume(v);
+  }
+
+  // ── equalizer / widget ──
+
+  Future<void> _initEqualizer(int sessionId) async {
     try {
-      final sessionId = player.androidAudioSessionId;
-      if (sessionId == null) return;
       if (!Get.isRegistered<EqualizerController>()) return;
       await Get.find<EqualizerController>().init(sessionId);
     } catch (e) {
@@ -525,15 +882,38 @@ class PlayerController extends GetxController {
 
   void refreshCurrentSongNotification() {
     final song = currentSong;
-    if (song == null) return;
-    _handler?.updateMediaItem(_mediaItemFor(song, duration: player.duration));
+    if (song != null) _publishNowPlaying(song);
   }
+
+  Future<void> _updateWidget({String? art}) async {
+    if (kIsWeb || !Platform.isAndroid) return;
+    final song = currentSong;
+    final custom = song == null ? null : _meta?.artImagePath(song.path);
+    final artPath = custom != null && File(custom).existsSync()
+        ? custom
+        : art ?? (song == null ? null : await _lib?.artwork(song.path));
+    final args = {
+      'title': song == null ? 'Nothing playing' : titleOf(song),
+      'artist': song == null ? 'Tap to open' : artistOf(song),
+      'playing': player.playing,
+      'art': artPath,
+    };
+    final key = args.toString();
+    if (key == _widgetState) return;
+    _widgetState = key;
+    try {
+      await _widgetChannel.invokeMethod('update', args);
+    } catch (_) {}
+  }
+
+  // ───────────────────────── transport ─────────────────────────
 
   bool get _hasNextInOrder => shuffleEnabled.value
       ? _shufflePos < _shuffleOrder.length - 1
       : queueIndex.value < queue.length - 1;
 
   void _onTrackComplete() {
+    if (_advancing) return;
     if (shuffleEnabled.value && _shuffleOrder.isEmpty) {
       _buildShuffleOrder(queueIndex.value);
     }
@@ -544,7 +924,8 @@ class PlayerController extends GetxController {
       player.seek(Duration.zero);
       unawaited(player.play());
     } else if (loopMode.value == LoopMode.all || _hasNextInOrder) {
-      playNext();
+      _advancePointer();
+      _playCurrentQueueItem().then((_) => _fadeIn());
     } else {
       _stopAtEndOfQueue();
     }
@@ -553,24 +934,13 @@ class PlayerController extends GetxController {
   Future<void> _stopAtEndOfQueue() async {
     await player.pause();
     await player.seek(Duration.zero);
+    _setVolumeNow(1);
     position.value = Duration.zero;
   }
 
   void playNext() {
     if (queue.isEmpty) return;
-
-    if (shuffleEnabled.value) {
-      if (_shuffleOrder.isEmpty) _buildShuffleOrder(queueIndex.value);
-
-      if (_shufflePos < _shuffleOrder.length - 1) {
-        _shufflePos++;
-      } else {
-        _rebuildShuffleOrderFromScratch();
-      }
-      queueIndex.value = _shuffleOrder[_shufflePos];
-    } else {
-      queueIndex.value = (queueIndex.value + 1) % queue.length;
-    }
+    _advancePointer();
     _playCurrentQueueItem();
   }
 
@@ -580,7 +950,6 @@ class PlayerController extends GetxController {
       seekTo(Duration.zero);
       return;
     }
-
     if (shuffleEnabled.value) {
       if (_shuffleOrder.isEmpty) _buildShuffleOrder(queueIndex.value);
       if (_shufflePos > 0) {
@@ -623,6 +992,11 @@ class PlayerController extends GetxController {
     if (player.playing) {
       player.pause();
     } else {
+      if (player.processingState == ProcessingState.idle &&
+          currentSong != null) {
+        _playCurrentQueueItem(startAt: position.value);
+        return;
+      }
       unawaited(player.play());
     }
   }
@@ -645,15 +1019,17 @@ class PlayerController extends GetxController {
       LoopMode.all => LoopMode.one,
       LoopMode.one => LoopMode.none,
     };
+    player.setLoopMode(
+        loopMode.value == LoopMode.one ? ja.LoopMode.one : ja.LoopMode.off);
     _saveSession();
+    _refreshNext();
   }
 
   void toggleShuffle() {
     shuffleEnabled.value = !shuffleEnabled.value;
-    if (shuffleEnabled.value) {
-      _buildShuffleOrder(queueIndex.value);
-    }
+    if (shuffleEnabled.value) _buildShuffleOrder(queueIndex.value);
     _saveSession();
+    _refreshNext();
   }
 
   void _buildShuffleOrder(int currentIdx) {
@@ -694,6 +1070,20 @@ class PlayerController extends GetxController {
 
   bool isCurrentSong(String path) => currentSong?.path == path;
 
+  /// Songs that would play next, in order (for the queue screen).
+  List<SongFile> get upNext {
+    if (queue.isEmpty) return const [];
+    if (shuffleEnabled.value && _shuffleOrder.isNotEmpty) {
+      return [
+        for (var i = _shufflePos + 1; i < _shuffleOrder.length; i++)
+          if (_shuffleOrder[i] < queue.length) queue[_shuffleOrder[i]]
+      ];
+    }
+    return queue.sublist(min(queueIndex.value + 1, queue.length));
+  }
+
+  // ───────────────────────── storage ─────────────────────────
+
   Future<void> _requestPermissions() async {
     await Permission.audio.request();
     await Permission.storage.request();
@@ -724,19 +1114,6 @@ class PlayerController extends GetxController {
       dirs.add(Directory('${app.path}/Music'));
     } catch (_) {}
     return dirs;
-  }
-
-  @override
-  void onClose() {
-    for (final sub in _subscriptions) {
-      sub.cancel();
-    }
-    _eqInitSub?.cancel();
-    _lifecycle?.dispose();
-    _sleepTimer?.cancel();
-    _searchDebounce?.cancel();
-    if (_handler == null) player.dispose();
-    super.onClose();
   }
 }
 

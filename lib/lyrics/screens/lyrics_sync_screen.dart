@@ -170,7 +170,7 @@ class _LyricsSyncScreenState extends State<LyricsSyncScreen> {
 
   void _snack(String msg) {
     Get.snackbar('Sync Studio', msg,
-        backgroundColor: AppTheme.yellow,
+        backgroundColor: AppTheme.surfaceHi,
         colorText: AppTheme.ink,
         borderColor: AppTheme.ink,
         borderWidth: 2,
@@ -229,8 +229,8 @@ class _LyricsSyncScreenState extends State<LyricsSyncScreen> {
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
             color: AppTheme.primary.withValues(alpha: 0.1),
-            borderRadius: BorderRadius.circular(4),
-            border: Border.all(color: AppTheme.ink, width: 2),
+            borderRadius: BorderRadius.zero,
+            border: Border.all(color: AppTheme.ink24),
           ),
           child: const Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -291,10 +291,10 @@ class _LyricsSyncScreenState extends State<LyricsSyncScreen> {
               filled: true,
               fillColor: AppTheme.surface,
               border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(4),
+                  borderRadius: BorderRadius.zero,
                   borderSide: AppTheme.line),
               focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(4),
+                  borderRadius: BorderRadius.zero,
                   borderSide:
                       const BorderSide(color: AppTheme.primary, width: 3)),
               contentPadding: const EdgeInsets.all(16),
@@ -311,7 +311,7 @@ class _LyricsSyncScreenState extends State<LyricsSyncScreen> {
                 style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
             style: ElevatedButton.styleFrom(
               backgroundColor: AppTheme.primary,
-              foregroundColor: AppTheme.ink,
+              foregroundColor: AppTheme.onPrimary,
               padding: const EdgeInsets.symmetric(vertical: 16),
               shape: AppTheme.boxShape,
             ),
@@ -369,9 +369,9 @@ class _LyricsSyncScreenState extends State<LyricsSyncScreen> {
                   color: isCurrent
                       ? AppTheme.primary.withValues(alpha: 0.18)
                       : Colors.transparent,
-                  borderRadius: BorderRadius.circular(4),
+                  borderRadius: BorderRadius.zero,
                   border: isCurrent
-                      ? Border.all(color: AppTheme.ink, width: 2)
+                      ? Border.all(color: AppTheme.ink24)
                       : null,
                 ),
                 child: Row(children: [
@@ -438,7 +438,7 @@ class _LyricsSyncScreenState extends State<LyricsSyncScreen> {
                 ),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppTheme.primary,
-                  foregroundColor: AppTheme.ink,
+                  foregroundColor: AppTheme.onPrimary,
                   padding: const EdgeInsets.symmetric(vertical: 16),
                   shape: AppTheme.boxShape,
                 ),
@@ -544,8 +544,8 @@ class _LyricsSyncScreenState extends State<LyricsSyncScreen> {
                       padding: const EdgeInsets.all(6),
                       decoration: BoxDecoration(
                         color: AppTheme.background,
-                        borderRadius: BorderRadius.circular(4),
-                        border: Border.all(color: AppTheme.ink, width: 2),
+                        borderRadius: BorderRadius.zero,
+                        border: Border.all(color: AppTheme.ink24),
                       ),
                       child: const Icon(Icons.remove_sharp,
                           color: AppTheme.ink54, size: 14),
@@ -561,8 +561,8 @@ class _LyricsSyncScreenState extends State<LyricsSyncScreen> {
                       padding: const EdgeInsets.all(6),
                       decoration: BoxDecoration(
                         color: AppTheme.background,
-                        borderRadius: BorderRadius.circular(4),
-                        border: Border.all(color: AppTheme.ink, width: 2),
+                        borderRadius: BorderRadius.zero,
+                        border: Border.all(color: AppTheme.ink24),
                       ),
                       child: const Icon(Icons.add_sharp,
                           color: AppTheme.ink54, size: 14),
@@ -586,7 +586,7 @@ class _LyricsSyncScreenState extends State<LyricsSyncScreen> {
                   style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
               style: ElevatedButton.styleFrom(
                 backgroundColor: AppTheme.green,
-                foregroundColor: AppTheme.ink,
+                foregroundColor: AppTheme.onPrimary,
                 padding: const EdgeInsets.symmetric(vertical: 16),
                 shape: AppTheme.boxShape,
               ),

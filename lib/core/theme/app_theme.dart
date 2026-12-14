@@ -1,62 +1,118 @@
 import 'package:flutter/material.dart';
 
+/// Cyberpunk x Swiss.
+/// Swiss: strict grid, flush-left heavy type, numbered sections, hairline rules.
+/// Cyberpunk: near-black ground, neon signal colours, mono read-outs, cut corners.
 class AppTheme {
-  static const Color primary = Color(0xFFFF4F00);
-  static const Color background = Color(0xFFE4E2DC);
-  static const Color surface = Color(0xFFF6F5F1);
-  static const Color accent = Color(0xFFD9261C);
+  static const Color background = Color(0xFF0A0A0D);
+  static const Color surface = Color(0xFF131318);
+  static const Color surfaceHi = Color(0xFF1C1C24);
 
-  static const Color ink = Color(0xFF111111);
-  static const Color ink70 = Color(0xD9111111);
-  static const Color ink54 = Color(0xA6111111);
-  static const Color ink38 = Color(0x8C111111);
-  static const Color ink30 = Color(0x66111111);
-  static const Color ink24 = Color(0x4D111111);
-  static const Color ink12 = Color(0x24111111);
-  static const Color ink10 = Color(0x1A111111);
+  static const Color primary = Color(0xFFFF2A55);
+  static const Color onPrimary = Color(0xFF0A0A0D);
+  static const Color accent = Color(0xFFFF2A55);
 
-  static const Color blue = Color(0xFF1463FF);
-  static const Color green = Color(0xFF00A86B);
-  static const Color yellow = Color(0xFFFFC400);
-  static const Color amber = Color(0xFFB86E00);
+  static const Color ink = Color(0xFFF2F2F0);
+  static const Color ink70 = Color(0xB3F2F2F0);
+  static const Color ink54 = Color(0x8AF2F2F0);
+  static const Color ink38 = Color(0x61F2F2F0);
+  static const Color ink30 = Color(0x4DF2F2F0);
+  static const Color ink24 = Color(0x3DF2F2F0);
+  static const Color ink12 = Color(0x1FF2F2F0);
+  static const Color ink10 = Color(0x1AF2F2F0);
+
+  static const Color blue = Color(0xFF00E5FF);
+  static const Color cyan = Color(0xFF00E5FF);
+  static const Color green = Color(0xFF39FF88);
+  static const Color yellow = Color(0xFFE8FF00);
+  static const Color amber = Color(0xFFFFB000);
 
   static const String mono = 'SpaceMono';
   static const String sans = 'SpaceGrotesk';
 
-  static const double stroke = 2;
-  static const double radius = 4;
+  static const double stroke = 1;
+  static const double radius = 0;
+  static const double cut = 10;
 
-  static const BorderSide line = BorderSide(color: ink, width: stroke);
+  static const BorderSide line = BorderSide(color: ink24, width: stroke);
+  static const BorderSide lineStrong = BorderSide(color: ink, width: stroke);
 
   static const TextStyle label = TextStyle(
     fontFamily: mono,
     fontSize: 11,
     fontWeight: FontWeight.w700,
-    letterSpacing: 1.2,
+    letterSpacing: 1.4,
     color: ink,
   );
 
-  static const ShapeBorder sheetShape = Border(top: line);
-
-  static const RoundedRectangleBorder boxShape = RoundedRectangleBorder(
-    side: line,
-    borderRadius: BorderRadius.all(Radius.circular(radius)),
+  static const TextStyle display = TextStyle(
+    fontFamily: sans,
+    fontSize: 40,
+    height: 0.95,
+    fontWeight: FontWeight.w700,
+    letterSpacing: -1.6,
+    color: ink,
   );
 
+  static const ShapeBorder sheetShape = Border(top: BorderSide(color: primary));
+
+  static const OutlinedBorder boxShape = BeveledRectangleBorder(
+    side: line,
+    borderRadius: BorderRadius.only(
+      topLeft: Radius.circular(cut),
+      bottomRight: Radius.circular(cut),
+    ),
+  );
+
+  static BeveledRectangleBorder cutShape({
+    Color border = ink24,
+    double corner = cut,
+    double width = stroke,
+  }) =>
+      BeveledRectangleBorder(
+        side: BorderSide(color: border, width: width),
+        borderRadius: BorderRadius.only(
+          topLeft: Radius.circular(corner),
+          bottomRight: Radius.circular(corner),
+        ),
+      );
+
+  /// Panel decoration. Kept under the old name so every screen picks up the
+  /// new look. `shadow` > 0 now means "glow" in the border colour.
   static BoxDecoration brutal({
     Color color = surface,
-    double shadow = 3,
+    double shadow = 0,
     double corner = radius,
     bool circle = false,
+    Color border = ink24,
   }) {
     return BoxDecoration(
       color: color,
       shape: circle ? BoxShape.circle : BoxShape.rectangle,
-      borderRadius: circle ? null : BorderRadius.circular(corner),
-      border: Border.all(color: ink, width: stroke),
+      border: Border.all(color: border, width: stroke),
       boxShadow: shadow <= 0
           ? null
-          : [BoxShadow(color: ink, offset: Offset(shadow, shadow))],
+          : [
+              BoxShadow(
+                  color: border.withValues(alpha: 0.45),
+                  blurRadius: shadow * 3,
+                  spreadRadius: 0),
+            ],
+    );
+  }
+
+  static ShapeDecoration panel({
+    Color color = surface,
+    Color border = ink24,
+    bool glow = false,
+    double corner = cut,
+  }) {
+    return ShapeDecoration(
+      color: color,
+      shape: cutShape(border: border, corner: corner),
+      shadows: glow
+          ? [BoxShadow(color: border.withValues(alpha: 0.5), blurRadius: 14)]
+          : null,
     );
   }
 
@@ -64,26 +120,27 @@ class AppTheme {
 
   static ThemeData _build() {
     final base = ThemeData(
-      brightness: Brightness.light,
+      brightness: Brightness.dark,
       useMaterial3: true,
       fontFamily: sans,
       scaffoldBackgroundColor: background,
-      colorScheme: const ColorScheme.light(
+      colorScheme: const ColorScheme.dark(
         primary: primary,
-        onPrimary: ink,
-        secondary: blue,
-        onSecondary: surface,
-        error: accent,
+        onPrimary: onPrimary,
+        secondary: cyan,
+        onSecondary: onPrimary,
+        error: primary,
         surface: surface,
         onSurface: ink,
-        outline: ink,
+        outline: ink24,
       ),
     );
 
     return base.copyWith(
       splashFactory: NoSplash.splashFactory,
       highlightColor: ink10,
-      dividerColor: ink,
+      dividerColor: ink12,
+      dividerTheme: const DividerThemeData(color: ink12, thickness: 1),
       iconTheme: const IconThemeData(color: ink),
       appBarTheme: const AppBarTheme(
         backgroundColor: background,
@@ -91,12 +148,12 @@ class AppTheme {
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         scrolledUnderElevation: 0,
-        shape: Border(bottom: line),
+        shape: Border(bottom: BorderSide(color: ink12)),
         titleTextStyle: TextStyle(
           fontFamily: mono,
-          fontSize: 15,
+          fontSize: 14,
           fontWeight: FontWeight.w700,
-          letterSpacing: 1,
+          letterSpacing: 2,
           color: ink,
         ),
       ),
@@ -106,33 +163,26 @@ class AppTheme {
         elevation: 0,
         shape: sheetShape,
       ),
-      dialogTheme: const DialogThemeData(
+      dialogTheme: DialogThemeData(
         backgroundColor: surface,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
-        shape: boxShape,
-        titleTextStyle: TextStyle(
+        shape: cutShape(border: primary),
+        titleTextStyle: const TextStyle(
           fontFamily: mono,
-          fontSize: 16,
+          fontSize: 15,
           fontWeight: FontWeight.w700,
+          letterSpacing: 1,
           color: ink,
         ),
+        contentTextStyle: const TextStyle(color: ink70, fontSize: 14),
       ),
-      popupMenuTheme: const PopupMenuThemeData(
-        color: surface,
+      popupMenuTheme: PopupMenuThemeData(
+        color: surfaceHi,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
-        shape: boxShape,
-      ),
-      navigationBarTheme: const NavigationBarThemeData(
-        backgroundColor: surface,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        height: 64,
-        indicatorColor: primary,
-        indicatorShape: boxShape,
-        iconTheme: WidgetStatePropertyAll(IconThemeData(color: ink)),
-        labelTextStyle: WidgetStatePropertyAll(label),
+        shape: cutShape(),
+        textStyle: const TextStyle(color: ink, fontSize: 14),
       ),
       tabBarTheme: const TabBarThemeData(
         labelColor: ink,
@@ -141,23 +191,26 @@ class AppTheme {
         dividerColor: Colors.transparent,
         labelStyle: label,
         unselectedLabelStyle: label,
+        tabAlignment: TabAlignment.start,
       ),
       sliderTheme: const SliderThemeData(
-        trackHeight: 6,
+        trackHeight: 2,
         activeTrackColor: primary,
         inactiveTrackColor: ink12,
-        thumbColor: surface,
+        thumbColor: ink,
         overlayColor: Colors.transparent,
         trackShape: RectangularSliderTrackShape(),
         thumbShape: FaderThumbShape(),
         overlayShape: RoundSliderOverlayShape(overlayRadius: 14),
       ),
       switchTheme: SwitchThemeData(
-        thumbColor: const WidgetStatePropertyAll(ink),
+        thumbColor: WidgetStateProperty.resolveWith((states) =>
+            states.contains(WidgetState.selected) ? onPrimary : ink54),
         trackColor: WidgetStateProperty.resolveWith((states) =>
-            states.contains(WidgetState.selected) ? primary : surface),
-        trackOutlineColor: const WidgetStatePropertyAll(ink),
-        trackOutlineWidth: const WidgetStatePropertyAll(stroke),
+            states.contains(WidgetState.selected) ? primary : surfaceHi),
+        trackOutlineColor: WidgetStateProperty.resolveWith((states) =>
+            states.contains(WidgetState.selected) ? primary : ink24),
+        trackOutlineWidth: const WidgetStatePropertyAll(1),
       ),
       progressIndicatorTheme: const ProgressIndicatorThemeData(
         color: primary,
@@ -170,29 +223,30 @@ class AppTheme {
         hintStyle: TextStyle(color: ink38),
         labelStyle: TextStyle(color: ink54),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.all(Radius.circular(radius)),
+          borderRadius: BorderRadius.zero,
           borderSide: line,
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.all(Radius.circular(radius)),
+          borderRadius: BorderRadius.zero,
           borderSide: line,
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.all(Radius.circular(radius)),
-          borderSide: BorderSide(color: primary, width: 3),
+          borderRadius: BorderRadius.zero,
+          borderSide: BorderSide(color: primary, width: 1.5),
         ),
       ),
       textSelectionTheme: const TextSelectionThemeData(
         cursorColor: primary,
-        selectionColor: Color(0x55FF4F00),
+        selectionColor: Color(0x55FF2A55),
         selectionHandleColor: primary,
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
           backgroundColor: primary,
-          foregroundColor: ink,
+          foregroundColor: onPrimary,
+          disabledBackgroundColor: ink12,
           elevation: 0,
-          shape: boxShape,
+          shape: cutShape(border: primary, corner: 8),
           textStyle: label,
         ),
       ),
@@ -200,8 +254,7 @@ class AppTheme {
         style: OutlinedButton.styleFrom(
           foregroundColor: ink,
           side: line,
-          shape: const RoundedRectangleBorder(
-              borderRadius: BorderRadius.all(Radius.circular(radius))),
+          shape: cutShape(corner: 8),
           textStyle: label,
         ),
       ),
@@ -212,9 +265,16 @@ class AppTheme {
         iconColor: ink,
         textColor: ink,
       ),
+      chipTheme: ChipThemeData(
+        backgroundColor: surface,
+        selectedColor: primary,
+        labelStyle: label,
+        side: line,
+        shape: cutShape(corner: 6),
+      ),
       snackBarTheme: const SnackBarThemeData(
-        backgroundColor: ink,
-        contentTextStyle: TextStyle(color: surface, fontFamily: mono),
+        backgroundColor: surfaceHi,
+        contentTextStyle: TextStyle(color: ink, fontFamily: mono),
         behavior: SnackBarBehavior.floating,
         elevation: 0,
       ),
@@ -222,8 +282,9 @@ class AppTheme {
   }
 }
 
+/// Thin vertical fader cap with a neon centre line.
 class FaderThumbShape extends SliderComponentShape {
-  const FaderThumbShape({this.width = 12, this.height = 24});
+  const FaderThumbShape({this.width = 10, this.height = 22});
 
   final double width;
   final double height;
@@ -248,21 +309,19 @@ class FaderThumbShape extends SliderComponentShape {
   }) {
     final canvas = context.canvas;
     final rect = Rect.fromCenter(center: center, width: width, height: height);
-    canvas.drawRect(
-        rect.shift(const Offset(2, 2)), Paint()..color = AppTheme.ink);
-    canvas.drawRect(
-        rect, Paint()..color = sliderTheme.thumbColor ?? AppTheme.surface);
+    final accent = sliderTheme.activeTrackColor ?? AppTheme.primary;
+    canvas.drawRect(rect, Paint()..color = AppTheme.background);
     canvas.drawRect(
         rect,
         Paint()
-          ..color = AppTheme.ink
+          ..color = sliderTheme.thumbColor ?? AppTheme.ink
           ..style = PaintingStyle.stroke
-          ..strokeWidth = AppTheme.stroke);
+          ..strokeWidth = 1);
     canvas.drawLine(
-        Offset(center.dx, rect.top + 5),
-        Offset(center.dx, rect.bottom - 5),
+        Offset(rect.left + 2, center.dy),
+        Offset(rect.right - 2, center.dy),
         Paint()
-          ..color = AppTheme.primary
+          ..color = accent
           ..strokeWidth = 2);
   }
 }

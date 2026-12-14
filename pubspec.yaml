@@ -1,5 +1,5 @@
 name: resonance
-description: A high-performance music player with EQ, amplifier and synced lyrics.
+description: A music player with a 10-band EQ engine, gapless playback, library browsing and synced lyrics.
 publish_to: 'none'
 version: 1.0.0+1
 

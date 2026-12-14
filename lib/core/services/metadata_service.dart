@@ -1,10 +1,15 @@
 import 'package:get/get.dart';
 import 'package:hive/hive.dart';
 import '../models/song_metadata.dart';
+import 'library_service.dart';
 
+/// Display info for a song. Priority: your edits > file tags > file name.
 class MetadataService extends GetxController {
   late Box<SongMetadata> _box;
   final RxInt revision = 0.obs;
+
+  LibraryService? get _lib =>
+      Get.isRegistered<LibraryService>() ? Get.find<LibraryService>() : null;
 
   @override
   void onInit() {
@@ -15,6 +20,13 @@ class MetadataService extends GetxController {
   SongMetadata? get(String filePath) {
     revision.value;
     return _box.get(filePath);
+  }
+
+  TrackTags? tags(String filePath) {
+    final lib = _lib;
+    if (lib == null) return null;
+    lib.revision.value;
+    return lib.tags(filePath);
   }
 
   Future<void> save(SongMetadata meta) async {
@@ -33,13 +45,23 @@ class MetadataService extends GetxController {
   }
 
   String displayTitle(String filePath, String fallbackName) =>
-      _clean(get(filePath)?.customTitle) ?? fallbackName;
+      _clean(get(filePath)?.customTitle) ??
+      _clean(tags(filePath)?.title) ??
+      fallbackName;
 
   String displayArtist(String filePath) =>
-      _clean(get(filePath)?.customArtist) ?? 'Unknown Artist';
+      _clean(get(filePath)?.customArtist) ??
+      _clean(tags(filePath)?.artist) ??
+      'Unknown Artist';
 
   String displayAlbum(String filePath) =>
-      _clean(get(filePath)?.customAlbum) ?? 'Unknown Album';
+      _clean(get(filePath)?.customAlbum) ??
+      _clean(tags(filePath)?.album) ??
+      'Unknown Album';
 
+  String displayGenre(String filePath) =>
+      _clean(tags(filePath)?.genre) ?? 'Unknown Genre';
+
+  /// Your own picked art only. Embedded art comes from [LibraryService.artwork].
   String? artImagePath(String filePath) => get(filePath)?.artImagePath;
 }

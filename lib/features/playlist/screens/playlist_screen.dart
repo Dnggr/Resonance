@@ -50,7 +50,7 @@ class PlaylistScreen extends StatelessWidget {
                 label: const Text('New Playlist'),
                 style: ElevatedButton.styleFrom(
                     backgroundColor: AppTheme.primary,
-                    foregroundColor: AppTheme.ink),
+                    foregroundColor: AppTheme.onPrimary),
               ),
             ]),
           );
@@ -70,12 +70,11 @@ class PlaylistScreen extends StatelessWidget {
                   width: 48,
                   height: 48,
                   decoration: BoxDecoration(
-                    color: AppTheme.yellow,
-                    borderRadius: BorderRadius.circular(4),
-                    border: Border.all(color: AppTheme.ink, width: 2),
+                    color: AppTheme.surfaceHi,
+                    border: Border.all(color: AppTheme.primary),
                   ),
-                  child: const Icon(Icons.playlist_play_sharp,
-                      color: AppTheme.ink, size: 24),
+                  child: const Icon(Icons.queue_music_sharp,
+                      color: AppTheme.primary, size: 24),
                 ),
                 title: Text(pl.name,
                     style: const TextStyle(
@@ -91,7 +90,7 @@ class PlaylistScreen extends StatelessWidget {
                     Get.snackbar(
                       'Empty playlist',
                       'Add songs to "${pl.name}" first',
-                      backgroundColor: AppTheme.yellow,
+                      backgroundColor: AppTheme.surfaceHi,
                       colorText: AppTheme.ink,
                       borderColor: AppTheme.ink,
                       borderWidth: 2,

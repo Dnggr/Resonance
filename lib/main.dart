@@ -9,6 +9,7 @@ import 'core/models/playlist_model.dart';
 import 'core/models/song_metadata.dart';
 import 'core/theme/app_theme.dart';
 import 'core/services/audio_handler.dart';
+import 'core/services/library_service.dart';
 import 'core/services/metadata_service.dart';
 import 'features/player/screens/player_screen.dart';
 import 'features/player/controllers/player_controller.dart';
@@ -24,7 +25,9 @@ void main() async {
 
   SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
     statusBarColor: Colors.transparent,
-    statusBarIconBrightness: Brightness.dark,
+    statusBarIconBrightness: Brightness.light,
+    systemNavigationBarColor: AppTheme.background,
+    systemNavigationBarIconBrightness: Brightness.light,
   ));
 
   PaintingBinding.instance.imageCache
@@ -38,6 +41,7 @@ void main() async {
   await Hive.openBox<PlaylistModel>('playlists');
   await Hive.openBox<SongMetadata>('song_metadata');
   await Hive.openBox<dynamic>('settings');
+  await Hive.openBox<dynamic>('waveforms');
 
   try {
     if (await Hive.boxExists('downloads')) {
@@ -47,6 +51,7 @@ void main() async {
 
   if (!Get.isRegistered<PlaylistController>()) Get.put(PlaylistController());
   if (!Get.isRegistered<EqualizerController>()) Get.put(EqualizerController());
+  if (!Get.isRegistered<LibraryService>()) Get.put(LibraryService(), permanent: true);
   if (!Get.isRegistered<MetadataService>()) Get.put(MetadataService());
 
   runApp(const ResonanceApp());
@@ -166,7 +171,7 @@ class _AppBootstrapState extends State<AppBootstrap> {
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 const Icon(Icons.warning_amber_sharp,
-                    color: AppTheme.amber, size: 56),
+                    color: AppTheme.yellow, size: 56),
                 const SizedBox(height: 16),
                 const Text(
                   'Audio service failed to start',
@@ -190,9 +195,6 @@ class _AppBootstrapState extends State<AppBootstrap> {
                       onPressed: _boot,
                       icon: const Icon(Icons.refresh_sharp, size: 18),
                       label: const Text('Retry'),
-                      style: ElevatedButton.styleFrom(
-                          backgroundColor: AppTheme.primary,
-                          foregroundColor: AppTheme.ink),
                     ),
                     OutlinedButton.icon(
                       onPressed: _continueWithoutService,
@@ -218,8 +220,7 @@ class _AppBootstrapState extends State<AppBootstrap> {
                       padding: const EdgeInsets.all(10),
                       decoration: BoxDecoration(
                         color: AppTheme.background,
-                        borderRadius: BorderRadius.circular(4),
-                        border: Border.all(color: AppTheme.ink, width: 2),
+                        border: Border.all(color: AppTheme.ink24),
                       ),
                       child: Text(_error!,
                           style: const TextStyle(
@@ -243,10 +244,15 @@ class _AppBootstrapState extends State<AppBootstrap> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              CircularProgressIndicator(color: AppTheme.primary),
-              SizedBox(height: 20),
-              Text('Starting Resonance...',
-                  style: TextStyle(color: AppTheme.ink38, fontSize: 14)),
+              SizedBox(
+                  width: 120, child: LinearProgressIndicator(minHeight: 2)),
+              SizedBox(height: 14),
+              Text('RESONANCE // BOOT',
+                  style: TextStyle(
+                      fontFamily: AppTheme.mono,
+                      color: AppTheme.ink54,
+                      fontSize: 11,
+                      letterSpacing: 2)),
             ],
           ),
         ),
