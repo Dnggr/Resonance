@@ -15,6 +15,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/services/audio_handler.dart';
 import '../../../core/services/library_service.dart';
 import '../../../core/services/metadata_service.dart';
+import '../../../core/services/audio_pulse.dart';
 import '../../../core/services/listening.dart';
 import '../../equalizer/controllers/equalizer_controller.dart';
 import '../../playlist/controllers/playlist_controller.dart';
@@ -131,6 +132,8 @@ class PlayerController extends GetxController {
   ListeningService? get _listening =>
       Get.isRegistered<ListeningService>() ? Get.find<ListeningService>() : null;
   final PlayCounter _playCounter = PlayCounter();
+  AudioPulse? get _pulse =>
+      Get.isRegistered<AudioPulse>() ? Get.find<AudioPulse>() : null;
   Worker? _metaWorker;
 
   MetadataService? get _meta =>
@@ -150,6 +153,7 @@ class PlayerController extends GetxController {
       player.durationStream.listen((d) => duration.value = d ?? Duration.zero),
       player.playingStream.listen((p) {
         isPlaying.value = p;
+        _pulse?.setPlaying(p);
         if (!p) _saveSession();
         _updateWidget();
       }),
@@ -158,9 +162,14 @@ class PlayerController extends GetxController {
       }),
       player.currentIndexStream.listen(_onSourceIndex),
       player.androidAudioSessionIdStream.listen((id) {
-        if (id != null) _initEqualizer(id);
+        if (id != null) {
+          _initEqualizer(id);
+          _pulse?.setSession(id);
+        }
       }),
     ]);
+
+    _pulse?.position = () => player.position;
 
     // Song info changed (an edit or an auto-fix): refresh the notification
     // and home widget if it's the playing song.
@@ -696,6 +705,7 @@ class PlayerController extends GetxController {
   }
 
   Future<void> _publishNowPlaying(SongFile song) async {
+    unawaited(_pulse?.setSong(song.path));
     final handler = _handler;
     handler?.setCurrent(_mediaItemFor(song));
     _updateWidget();

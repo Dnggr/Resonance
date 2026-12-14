@@ -1,0 +1,203 @@
+import 'dart:async';
+import 'dart:math';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:get/get.dart';
+import 'package:hive/hive.dart';
+import 'package:permission_handler/permission_handler.dart';
+import 'library_service.dart';
+import 'pulse_math.dart';
+
+typedef StartCapture = Future<bool> Function(int session);
+typedef StopCapture = Future<void> Function();
+typedef EnvelopeLoader = Future<List<int>?> Function(String path);
+typedef PermissionCall = Future<bool> Function();
+
+const _channel = MethodChannel('com.resonance/visualizer');
+const _frames = EventChannel('com.resonance/visualizer/frames');
+
+/// Feeds the Now Playing visualizer. Live audio of our own playback when the
+/// microphone permission is granted (Android's only way to read it), else a
+/// loudness envelope of the song. Runs only while Now Playing is open and
+/// music is playing.
+class AudioPulse extends GetxService {
+  final StartCapture _start;
+  final StopCapture _stop;
+  final Stream<Object?> _native;
+  final EnvelopeLoader _envelope;
+  final PermissionCall _hasPermission;
+  final PermissionCall _requestPermission;
+  final Object? Function(String key) _read;
+  final void Function(String key, Object? value) _write;
+  final bool autoTick;
+
+  AudioPulse({
+    StartCapture? startCapture,
+    StopCapture? stopCapture,
+    Stream<Object?>? nativeFrames,
+    EnvelopeLoader? loadEnvelope,
+    PermissionCall? hasPermission,
+    PermissionCall? requestPermission,
+    Object? Function(String key)? readSetting,
+    void Function(String key, Object? value)? writeSetting,
+    this.autoTick = true,
+  })  : _start = startCapture ??
+            ((id) async =>
+                await _channel.invokeMethod<bool>('start', {'session': id}) ?? false),
+        _stop = stopCapture ?? (() => _channel.invokeMethod<void>('stop')),
+        _native = nativeFrames ?? _frames.receiveBroadcastStream(),
+        _envelope = loadEnvelope ?? _libraryEnvelope,
+        _hasPermission = hasPermission ?? (() => Permission.microphone.isGranted),
+        _requestPermission = requestPermission ??
+            (() async => (await Permission.microphone.request()).isGranted),
+        _read = readSetting ?? _settingsRead,
+        _write = writeSetting ?? _settingsWrite;
+
+  /// The latest frame; painters repaint from it without widget rebuilds.
+  final ValueNotifier<PulseFrame> frame = ValueNotifier(PulseFrame.silent);
+
+  /// True while drawing real captured audio (false = envelope fallback).
+  final RxBool live = false.obs;
+
+  /// Where playback is, for the envelope fallback.
+  Duration Function() position = () => Duration.zero;
+
+  int _session = 0;
+  int _liveSession = 0;
+  bool _playing = false;
+  int _attached = 0;
+  List<int> _env = const [];
+  String? _song;
+  double _phase = 0;
+  Timer? _ticker;
+  StreamSubscription<Object?>? _sub;
+  Future<void> _pending = Future.value();
+
+  /// Runs [_apply] one at a time so quick changes can't interleave.
+  Future<void> _update() => _pending = _pending.then((_) => _apply());
+
+  void setSession(int id) {
+    if (id == _session) return;
+    _session = id;
+    unawaited(_update());
+  }
+
+  Future<void> setPlaying(bool playing) {
+    _playing = playing;
+    return _update();
+  }
+
+  Future<void> setSong(String path) async {
+    if (path == _song) return;
+    _song = path;
+    _env = const [];
+    final env = await _envelope(path);
+    if (_song == path) _env = env ?? const [];
+  }
+
+  /// Now Playing opened / closed.
+  Future<void> attach() {
+    _attached++;
+    return _update();
+  }
+
+  Future<void> detach() {
+    _attached = max(0, _attached - 1);
+    return _update();
+  }
+
+  /// Asks for the microphone permission at most once, after [explain] says
+  /// yes. Returns whether live capture is allowed now.
+  Future<bool> ensurePermission(Future<bool> Function() explain) async {
+    if (await _hasPermission()) return true;
+    if (_read('pulse.asked') == true) return false;
+    _write('pulse.asked', true);
+    if (!await explain()) return false;
+    final ok = await _requestPermission();
+    if (ok) await _update();
+    return ok;
+  }
+
+  Future<void> _apply() async {
+    if (_attached == 0 || !_playing) {
+      await _stopLive();
+      _stopTicker();
+      frame.value = PulseFrame.silent;
+      return;
+    }
+    if (_session > 0 && await _hasPermission()) {
+      if (!live.value || _liveSession != _session) {
+        await _stopLive();
+        var ok = false;
+        try {
+          ok = await _start(_session);
+        } catch (_) {}
+        if (ok) {
+          _liveSession = _session;
+          live.value = true;
+          _sub = _native.listen(_onNative);
+        }
+      }
+    }
+    if (live.value) {
+      _stopTicker();
+    } else if (autoTick) {
+      _ticker ??= Timer.periodic(const Duration(milliseconds: 33), (_) => tick());
+    }
+  }
+
+  Future<void> _stopLive() async {
+    if (!live.value) return;
+    live.value = false;
+    _liveSession = 0;
+    await _sub?.cancel();
+    _sub = null;
+    try {
+      await _stop();
+    } catch (_) {}
+  }
+
+  void _stopTicker() {
+    _ticker?.cancel();
+    _ticker = null;
+  }
+
+  void _onNative(Object? event) {
+    if (event is! Map) return;
+    final w = event['w'], f = event['f'];
+    if (w is! Uint8List || f is! Uint8List) return;
+    final wave = wavePoints(w, PulseFrame.wavePointCount);
+    final bands = smooth(frame.value.bands, fftBands(f, PulseFrame.bandCount));
+    var sum = 0.0;
+    for (final v in wave) {
+      sum += v * v;
+    }
+    frame.value = PulseFrame(wave, bands, sqrt(sum / wave.length).clamp(0.0, 1.0));
+  }
+
+  /// One fallback frame from the envelope (called ~30 times a second).
+  void tick() {
+    _phase += 0.08;
+    final next = envelopeFrame(_env, position(), _phase);
+    frame.value = PulseFrame(next.wave, smooth(frame.value.bands, next.bands), next.level);
+  }
+
+  @override
+  void onClose() {
+    _stopTicker();
+    unawaited(_stopLive());
+    frame.dispose();
+    super.onClose();
+  }
+}
+
+Future<List<int>?> _libraryEnvelope(String path) async {
+  if (!Get.isRegistered<LibraryService>()) return null;
+  return Get.find<LibraryService>().envelope(path);
+}
+
+Box<dynamic>? get _settings =>
+    Hive.isBoxOpen('settings') ? Hive.box<dynamic>('settings') : null;
+Object? _settingsRead(String key) => _settings?.get(key);
+void _settingsWrite(String key, Object? value) => _settings?.put(key, value);

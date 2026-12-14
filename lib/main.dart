@@ -11,6 +11,7 @@ import 'core/theme/app_theme.dart';
 import 'core/services/audio_handler.dart';
 import 'core/services/library_service.dart';
 import 'core/services/metadata_service.dart';
+import 'core/services/audio_pulse.dart';
 import 'core/services/auto_info.dart';
 import 'core/services/listening.dart';
 import 'features/player/screens/player_screen.dart';
@@ -62,6 +63,9 @@ void main() async {
   if (!Get.isRegistered<EqualizerController>()) Get.put(EqualizerController());
   if (!Get.isRegistered<LibraryService>()) Get.put(LibraryService(), permanent: true);
   if (!Get.isRegistered<MetadataService>()) Get.put(MetadataService());
+  if (!Get.isRegistered<AudioPulse>()) {
+    Get.put(AudioPulse(), permanent: true);
+  }
   if (!Get.isRegistered<AutoInfoService>()) {
     Get.put(AutoInfoService(), permanent: true);
   }
