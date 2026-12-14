@@ -1118,7 +1118,9 @@ class PlayerController extends GetxController {
   Future<void> _pruneAfterScan(List<SongFile> scanned) async {
     try {
       if (!await _hasLibraryAccess()) return;
-      await _listening?.pruneMissing(scanned.map((s) => s.path).toSet());
+      final paths = scanned.map((s) => s.path).toSet();
+      await _listening?.pruneMissing(paths);
+      await _lib?.waveCache?.dropExcept(paths);
     } catch (e) {
       debugPrint('Prune after scan failed (non-fatal): $e');
     }

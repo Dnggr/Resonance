@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'package:hive/hive.dart';
 
 /// Hive keys are limited to 255 bytes, which long non-ASCII file paths
 /// exceed (and corrupt the box). Key path-based records by a 64-bit FNV-1a
@@ -15,7 +14,3 @@ String safeKey(String text) {
 
 /// Keys written before [safeKey] existed were raw absolute paths.
 bool isLegacyPathKey(Object? key) => key is String && key.startsWith('/');
-
-/// Deletes records under raw-path keys (for caches that can be rebuilt).
-Future<void> dropLegacyPathKeys(Box<dynamic> box) =>
-    box.deleteAll(box.keys.where(isLegacyPathKey).toList());
