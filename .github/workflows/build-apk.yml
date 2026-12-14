@@ -32,7 +32,7 @@ jobs:
           echo "== clone"
           git clone --depth 1 --branch main "$REPO" src
           echo "== flutter"
-          git -c http.https://github.com/.extraheader= clone --depth 1 --branch 3.50.3 https://github.com/flutter/flutter.git "$HOME/flutter"
+          git -c http.https://github.com/.extraheader= clone --depth 1 --branch 3.41.4 https://github.com/flutter/flutter.git "$HOME/flutter"
           export PATH="$HOME/flutter/bin:$PATH"
           export JAVA_HOME="${JAVA_HOME_17_X64:-$JAVA_HOME}"
           cd src
