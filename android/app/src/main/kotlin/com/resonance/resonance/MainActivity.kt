@@ -9,5 +9,6 @@ class MainActivity : AudioServiceActivity() {
         flutterEngine.plugins.add(EqualizerPlugin())
         flutterEngine.plugins.add(LibraryPlugin())
         flutterEngine.plugins.add(WidgetPlugin())
+        flutterEngine.plugins.add(VisualizerPlugin())
     }
 }

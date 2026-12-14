@@ -112,6 +112,30 @@ class LibraryService extends GetxService {
     });
   }
 
+  final Map<String, Future<List<int>?>> _envelopes = {};
+
+  /// Loudness 20 times a second over the whole song (0..100), for the
+  /// visualizer when live capture isn't allowed. Cached on disk.
+  Future<List<int>?> envelope(String path) {
+    return _envelopes.putIfAbsent(path, () async {
+      final modified = _modified(path);
+      final cached = waveCache?.get(path, 0, modified);
+      if (cached != null) return cached;
+      if (!_android) return null;
+      try {
+        final raw = await _channel.invokeListMethod<dynamic>(
+            'envelope', {'path': path, 'perSecond': 20});
+        if (raw == null) return null;
+        final env = raw.whereType<int>().toList();
+        if (env.isNotEmpty) await waveCache?.put(path, 0, modified, env);
+        return env;
+      } catch (_) {
+        _envelopes.remove(path);
+        return null;
+      }
+    });
+  }
+
   int _modified(String path) {
     try {
       return File(path).lastModifiedSync().millisecondsSinceEpoch;

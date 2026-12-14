@@ -15,11 +15,13 @@ Offline Android music player in Flutter. Plays local files only; there is no dow
 - `lib/features/player/controllers/player_controller.dart`: library scan, sort/grouping, queue, shuffle, gapless engine (ConcatenatingAudioSource holding current + next), fade-through crossfade, speed/pitch, sleep timer, session restore, home widget updates.
 - `lib/features/library/`: song rows (swipe right = play next, left = queue), song options sheet, album/artist/genre/folder screen, For You tab + smart-list screen.
 - `lib/features/player/screens/`: library home (tabs + mini player) and now playing (waveform seek, swipe art, lyrics, queue editor, engine sheet).
+- `lib/core/services/audio_pulse.dart` + `pulse_math.dart`: Now Playing visualizer (tap the art; `settings` key `np.visualizer`) and the bouncing seek bar. Live = Android `Visualizer` on our own audio session, which needs RECORD_AUDIO (asked once after an explanation, `settings` key `pulse.asked`); otherwise a loudness envelope (20/s, `waveforms` box with buckets 0) drives it. Runs only while Now Playing is open, playing, and the app is in the foreground.
 - `lib/features/equalizer/`: 10-band EQ, tone, preamp, leveler, amp, surround, custom presets, per-output profiles.
 - `android/app/src/main/kotlin/com/resonance/resonance/`:
   - `EqualizerPlugin.kt`: DynamicsProcessing (Android 9+) 10-band EQ + preamp + leveler + limiter; falls back to the device Equalizer; LoudnessEnhancer, Virtualizer; output-route detection.
   - `LibraryPlugin.kt`: MediaStore query, artwork extraction, sampled waveform.
   - `ResonanceWidget.kt`: home-screen widget + `com.resonance/widget` channel.
+  - `VisualizerPlugin.kt`: live waveform + FFT (`com.resonance/visualizer`, frames on `com.resonance/visualizer/frames`).
 
 ## Build
 

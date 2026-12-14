@@ -1,12 +1,16 @@
 import 'dart:io';
 import 'dart:math';
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:hive/hive.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/models/song_metadata.dart';
+import '../../../core/services/audio_pulse.dart';
 import '../../../core/services/library_service.dart';
+import '../../../core/services/pulse_math.dart';
 import '../../../core/services/metadata_service.dart';
 import '../../../core/services/listening.dart';
 import '../art_gestures.dart';
@@ -21,6 +25,39 @@ import '../../../lyrics/screens/lyrics_sync_screen.dart';
 /// Shared by the mini player art so it flies into Now Playing.
 const nowPlayingArtTag = 'now-playing-art';
 
+AudioPulse? get _pulse =>
+    Get.isRegistered<AudioPulse>() ? Get.find<AudioPulse>() : null;
+
+Box<dynamic>? get _settings =>
+    Hive.isBoxOpen('settings') ? Hive.box<dynamic>('settings') : null;
+
+/// Shown once before Android's microphone prompt.
+Future<bool> _explainPulse(BuildContext context) async {
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (dialog) => AlertDialog(
+      backgroundColor: AppTheme.surface,
+      title: const Text('Live visualizer', style: TextStyle(color: AppTheme.ink)),
+      content: const Text(
+        'To make the wave move with the beat, Resonance listens to its own '
+        'playback. Android calls this "record audio". Nothing is recorded or '
+        'sent anywhere, and the microphone is never used.\n\n'
+        'Without it the wave follows the song\'s loudness instead.',
+        style: TextStyle(color: AppTheme.ink54, height: 1.4),
+      ),
+      actions: [
+        TextButton(
+            onPressed: () => Navigator.of(dialog).pop(false),
+            child: const Text('Not now', style: TextStyle(color: AppTheme.ink38))),
+        TextButton(
+            onPressed: () => Navigator.of(dialog).pop(true),
+            child: const Text('Continue', style: TextStyle(color: AppTheme.primary))),
+      ],
+    ),
+  );
+  return ok ?? false;
+}
+
 class NowPlayingScreen extends StatefulWidget {
   const NowPlayingScreen({super.key});
   @override
@@ -32,7 +69,14 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
   late final TabController _tabCtrl = TabController(length: 3, vsync: this);
 
   @override
+  void initState() {
+    super.initState();
+    _pulse?.attach();
+  }
+
+  @override
   void dispose() {
+    _pulse?.detach();
     _tabCtrl.dispose();
     super.dispose();
   }
@@ -369,6 +413,53 @@ class _PlayerPageState extends State<_PlayerPage> {
   ArtZone? _flash;
   bool _flashFavorite = false;
   int _flashId = 0;
+  bool _showPulse = _settings?.get('np.visualizer') == true;
+
+  Future<void> _togglePulse() async {
+    Haptics.tap();
+    final show = !_showPulse;
+    setState(() => _showPulse = show);
+    _settings?.put('np.visualizer', show);
+    if (show) await _pulse?.ensurePermission(() => _explainPulse(context));
+  }
+
+  Widget _art(String path, double artSize) {
+    final art = ArtThumb(
+      key: ValueKey(path),
+      path: path,
+      size: artSize,
+      decodeWidth: 720,
+      cutCorner: true,
+    );
+    final pulse = _pulse;
+    if (!_showPulse || pulse == null) return art;
+    return SizedBox(
+      key: ValueKey('pulse $path'),
+      width: artSize,
+      height: artSize,
+      child: ClipPath(
+        clipper: const ShapeBorderClipper(
+            shape: BeveledRectangleBorder(
+                borderRadius: BorderRadius.only(
+                    topLeft: Radius.circular(18), bottomRight: Radius.circular(18)))),
+        child: Stack(fit: StackFit.expand, children: [
+          const ColoredBox(color: AppTheme.background),
+          Opacity(opacity: 0.22, child: art),
+          RepaintBoundary(
+            child: CustomPaint(painter: _ScopePainter(pulse.frame)),
+          ),
+          Positioned(
+            left: 26,
+            top: 14,
+            child: Obx(() => Text(pulse.live.value ? 'LIVE' : 'PULSE',
+                style: AppTheme.label.copyWith(
+                    color: pulse.live.value ? AppTheme.cyan : AppTheme.ink38,
+                    fontSize: 10))),
+          ),
+        ]),
+      ),
+    );
+  }
 
   void _onDoubleTap(double width) {
     final at = _tapAt;
@@ -463,6 +554,7 @@ class _PlayerPageState extends State<_PlayerPage> {
                     closeScreen(context);
                   }
                 },
+                onTap: _togglePulse,
                 onDoubleTapDown: (d) => _tapAt = d.localPosition,
                 onDoubleTap: () => _onDoubleTap(artSize),
                 onLongPress: () => showModalBottomSheet(
@@ -493,13 +585,7 @@ class _PlayerPageState extends State<_PlayerPage> {
                       tag: nowPlayingArtTag,
                       child: AnimatedSwitcher(
                         duration: const Duration(milliseconds: 250),
-                        child: ArtThumb(
-                          key: ValueKey(song.path),
-                          path: song.path,
-                          size: artSize,
-                          decodeWidth: 720,
-                          cutCorner: true,
-                        ),
+                        child: _art(song.path, artSize),
                       ),
                     ),
                     _flashOverlay(artSize),
@@ -660,6 +746,7 @@ class _WaveSeekBarState extends State<_WaveSeekBar> {
                       peaks: snap.data,
                       progress: progress,
                       dragging: _drag != null,
+                      pulse: _pulse?.frame,
                     ),
                   ),
                 ),
@@ -684,7 +771,10 @@ class _WavePainter extends CustomPainter {
   final List<int>? peaks;
   final double progress;
   final bool dragging;
-  _WavePainter({required this.peaks, required this.progress, required this.dragging});
+  final ValueListenable<PulseFrame>? pulse;
+  _WavePainter(
+      {required this.peaks, required this.progress, required this.dragging, this.pulse})
+      : super(repaint: pulse);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -696,10 +786,12 @@ class _WavePainter extends CustomPainter {
     final playedPaint = Paint()..color = AppTheme.primary;
     final restPaint = Paint()..color = AppTheme.ink24;
     final cut = progress * size.width;
+    final head = (progress * bars).floor();
+    final bands = dragging ? const <double>[] : (pulse?.value.bands ?? const <double>[]);
 
     for (var i = 0; i < bars; i++) {
       final level = data == null ? 0.18 : (0.08 + 0.92 * data[i] / 100);
-      final h = max(2.0, level * size.height);
+      final h = min(size.height, max(2.0, level * size.height * bounce(i, head, bands)));
       final x = i * slot + (slot - barW) / 2;
       final rect = Rect.fromLTWH(x, mid - h / 2, barW, h);
       canvas.drawRect(rect, x + barW <= cut ? playedPaint : restPaint);
@@ -713,7 +805,63 @@ class _WavePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _WavePainter old) =>
-      old.progress != progress || old.peaks != peaks || old.dragging != dragging;
+      old.progress != progress ||
+      old.peaks != peaks ||
+      old.dragging != dragging ||
+      old.pulse != pulse;
+}
+
+/// The art's visualizer: a glowing oscilloscope line over spectrum bars.
+class _ScopePainter extends CustomPainter {
+  final ValueListenable<PulseFrame> pulse;
+  _ScopePainter(this.pulse) : super(repaint: pulse);
+
+  static final _bar = Paint()..color = AppTheme.primary.withValues(alpha: 0.28);
+  static final _glow = Paint()
+    ..color = AppTheme.primary.withValues(alpha: 0.55)
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 6
+    ..strokeJoin = StrokeJoin.round
+    ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6);
+  static final _line = Paint()
+    ..color = AppTheme.primary
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 2
+    ..strokeJoin = StrokeJoin.round;
+  static final _axis = Paint()
+    ..color = AppTheme.ink.withValues(alpha: 0.08)
+    ..strokeWidth = 1;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final f = pulse.value;
+    final mid = size.height / 2;
+    canvas.drawLine(Offset(0, mid), Offset(size.width, mid), _axis);
+
+    // Spectrum: mirrored bars behind the line.
+    final n = f.bands.length;
+    final slot = size.width / n;
+    for (var i = 0; i < n; i++) {
+      final h = f.bands[i] * size.height * 0.42;
+      if (h < 1) continue;
+      canvas.drawRect(
+          Rect.fromLTWH(i * slot + slot * 0.2, mid - h, slot * 0.6, h * 2), _bar);
+    }
+
+    // Oscilloscope line.
+    final w = f.wave;
+    if (w.length < 2) return;
+    final amp = size.height * 0.34;
+    final path = Path()..moveTo(0, mid - w[0] * amp);
+    for (var i = 1; i < w.length; i++) {
+      path.lineTo(size.width * i / (w.length - 1), mid - w[i] * amp);
+    }
+    canvas.drawPath(path, _glow);
+    canvas.drawPath(path, _line);
+  }
+
+  @override
+  bool shouldRepaint(covariant _ScopePainter old) => old.pulse != pulse;
 }
 
 // ───────────────────────── transport ─────────────────────────

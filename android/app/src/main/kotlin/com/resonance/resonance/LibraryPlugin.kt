@@ -54,6 +54,11 @@ class LibraryPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
                 val size = call.argument<Int>("size") ?: 512
                 runAsync(io, result) { artwork(path, size) }
             }
+            "envelope" -> {
+                val path = call.argument<String>("path") ?: return result.success(null)
+                val perSecond = call.argument<Int>("perSecond") ?: 20
+                runAsync(waveIo, result) { envelope(path, perSecond) }
+            }
             "waveform" -> {
                 val path = call.argument<String>("path") ?: return result.success(null)
                 val buckets = call.argument<Int>("buckets") ?: 120
@@ -270,4 +275,101 @@ class LibraryPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
             try { extractor.release() } catch (_: Exception) {}
         }
     }
+
+    /**
+     * Loudness [perSecond] times a second over the whole song (0..100), for
+     * the visualizer when live capture isn't allowed. Decodes sequentially,
+     * reading every 4th sample to stay cheap.
+     */
+    private fun envelope(path: String, perSecond: Int): List<Int>? {
+        val extractor = MediaExtractor()
+        var codec: MediaCodec? = null
+        try {
+            extractor.setDataSource(path)
+            var format: MediaFormat? = null
+            for (i in 0 until extractor.trackCount) {
+                val f = extractor.getTrackFormat(i)
+                if (f.getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true) {
+                    extractor.selectTrack(i); format = f; break
+                }
+            }
+            if (format == null) return null
+            var rate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+            var channels = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+            codec = MediaCodec.createDecoderByType(format.getString(MediaFormat.KEY_MIME)!!)
+            codec.configure(format, null, null, 0)
+            codec.start()
+
+            val levels = ArrayList<Double>()
+            var window = max(1, rate * channels / perSecond)
+            var sumSq = 0.0
+            var taken = 0L
+            var seen = 0
+            val info = MediaCodec.BufferInfo()
+            var inputDone = false
+            var idleAfterInput = 0
+            while (true) {
+                if (!inputDone) {
+                    val inIdx = codec.dequeueInputBuffer(5000)
+                    if (inIdx >= 0) {
+                        val buf = codec.getInputBuffer(inIdx)!!
+                        val n = extractor.readSampleData(buf, 0)
+                        if (n < 0) {
+                            codec.queueInputBuffer(inIdx, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                            inputDone = true
+                        } else {
+                            codec.queueInputBuffer(inIdx, 0, n, extractor.sampleTime, 0)
+                            extractor.advance()
+                        }
+                    }
+                }
+                val outIdx = codec.dequeueOutputBuffer(info, 5000)
+                // A decoder that never signals the end: give up after ~1 s idle.
+                if (outIdx == MediaCodec.INFO_TRY_AGAIN_LATER && inputDone) {
+                    if (++idleAfterInput > 200) break
+                    continue
+                }
+                idleAfterInput = 0
+                if (outIdx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+                    val f = codec.outputFormat
+                    rate = f.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+                    channels = f.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+                    window = max(1, rate * channels / perSecond)
+                } else if (outIdx >= 0) {
+                    val out = codec.getOutputBuffer(outIdx)
+                    if (out != null && info.size > 0) {
+                        out.position(info.offset)
+                        out.limit(info.offset + info.size)
+                        val shorts = out.order(ByteOrder.nativeOrder()).asShortBuffer()
+                        val count = shorts.remaining()
+                        var i = 0
+                        while (i < count) {
+                            if (i % 4 == 0) {
+                                val s = shorts.get(i).toDouble()
+                                sumSq += s * s
+                                taken++
+                            }
+                            seen++
+                            if (seen >= window) {
+                                levels.add(if (taken > 0) sqrt(sumSq / taken) else 0.0)
+                                sumSq = 0.0; taken = 0; seen = 0
+                            }
+                            i++
+                        }
+                    }
+                    codec.releaseOutputBuffer(outIdx, false)
+                    if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) break
+                }
+            }
+            val peak = levels.maxOrNull()?.takeIf { it > 0 } ?: return levels.map { 0 }
+            return levels.map { v -> min(100, (v / peak * 100).toInt()) }
+        } catch (e: Exception) {
+            return null
+        } finally {
+            try { codec?.stop() } catch (_: Exception) {}
+            try { codec?.release() } catch (_: Exception) {}
+            try { extractor.release() } catch (_: Exception) {}
+        }
+    }
 }
+
