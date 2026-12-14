@@ -36,4 +36,17 @@ void main() {
     await Hive.openBox<SongMetadata>('song_metadata');
     expect((MetadataService()..onInit()).get(path)?.customTitle, 'Long');
   });
+
+  test('a half-finished migration (both keys present) keeps the newer edit', () async {
+    final box = await Hive.openBox<SongMetadata>('song_metadata');
+    await MetadataService.migrateLegacyKeys(box);
+    await (MetadataService()..onInit())
+        .save(SongMetadata(filePath: '/Music/a.mp3', customTitle: 'New'));
+    await box.put('/Music/a.mp3',
+        SongMetadata(filePath: '/Music/a.mp3', customTitle: 'Old'));
+    await MetadataService.migrateLegacyKeys(box);
+    expect((MetadataService()..onInit()).get('/Music/a.mp3')?.customTitle, 'New');
+    expect(box.length, 1);
+  });
 }
+

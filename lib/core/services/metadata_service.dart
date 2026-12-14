@@ -19,23 +19,27 @@ class MetadataService extends GetxController {
   }
 
   /// Moves records saved under raw-path keys to [safeKey] keys. Run once at
-  /// startup, before the service is used.
+  /// startup, before the service is used. Writes before deleting, so a crash
+  /// midway leaves both copies and the next run finishes the job; a record
+  /// already under the new key is newer and wins.
   static Future<void> migrateLegacyKeys(Box<SongMetadata> box) async {
-    final legacy = box.keys.where(isLegacyPathKey).toList();
+    final legacy = box.keys.where(isLegacyPathKey).cast<String>().toList();
+    if (legacy.isEmpty) return;
+    final moved = <String, SongMetadata>{};
     for (final key in legacy) {
       final old = box.get(key);
-      await box.delete(key);
-      if (old == null) continue;
-      await box.put(
-          safeKey(old.filePath),
-          SongMetadata(
-            filePath: old.filePath,
-            customTitle: old.customTitle,
-            customArtist: old.customArtist,
-            customAlbum: old.customAlbum,
-            artImagePath: old.artImagePath,
-          ));
+      final target = safeKey(key);
+      if (old == null || box.containsKey(target)) continue;
+      moved[target] = SongMetadata(
+        filePath: key,
+        customTitle: old.customTitle,
+        customArtist: old.customArtist,
+        customAlbum: old.customAlbum,
+        artImagePath: old.artImagePath,
+      );
     }
+    if (moved.isNotEmpty) await box.putAll(moved);
+    await box.deleteAll(legacy);
   }
 
   SongMetadata? get(String filePath) {

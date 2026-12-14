@@ -31,19 +31,44 @@ void main() {
     await dir.delete(recursive: true);
   });
 
-  test('forgets deleted files but keeps ones on a missing (unmounted) folder', () async {
-    await svc.pruneMissing({kept});
+  final day0 = DateTime(2026, 12, 1);
+  DateTime later(int days) => day0.add(Duration(days: days));
+
+  test('forgets a deleted file only after 3 scans over 7+ days', () async {
+    await svc.pruneMissing({kept}, now: day0);
+    await svc.pruneMissing({kept}, now: later(3));
+    expect(svc.favorites.contains(deleted), isTrue, reason: 'too soon');
+    await svc.pruneMissing({kept}, now: later(8));
     expect(svc.favorites, {kept, unmounted});
     expect(svc.stats.keys.toSet(), {kept, unmounted});
   });
 
+  test('three quick scans in one day forget nothing', () async {
+    for (var i = 0; i < 3; i++) {
+      await svc.pruneMissing({kept}, now: day0.add(Duration(hours: i)));
+    }
+    expect(svc.favorites.length, 3);
+  });
+
+  test('a file that comes back clears its strikes', () async {
+    await svc.pruneMissing({kept}, now: day0);
+    await svc.pruneMissing({kept}, now: later(3));
+    await svc.pruneMissing({kept, deleted}, now: later(4));
+    await svc.pruneMissing({kept}, now: later(9));
+    expect(svc.favorites.contains(deleted), isTrue);
+  });
+
   test('a song that is hidden but still on disk is kept', () async {
-    await svc.pruneMissing({'${dir.path}/music/other.mp3'});
+    for (final d in [0, 4, 9]) {
+      await svc.pruneMissing({'${dir.path}/music/other.mp3'}, now: later(d));
+    }
     expect(svc.favorites.contains(kept), isTrue);
   });
 
   test('an empty scan (no permission yet) prunes nothing', () async {
-    await svc.pruneMissing({});
+    for (final d in [0, 4, 9]) {
+      await svc.pruneMissing({}, now: later(d));
+    }
     expect(svc.favorites.length, 3);
     expect(svc.stats.length, 3);
   });

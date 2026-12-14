@@ -180,5 +180,13 @@ void main() {
       expect(c.onPosition('/a', const Duration(seconds: 31), four), isNull);
     });
   });
+
+  test('position jitter on a tiny clip does not count it twice', () {
+    const clip = Duration(seconds: 3);
+    final c = PlayCounter();
+    expect(c.onPosition('/c', const Duration(milliseconds: 1550), clip), '/c');
+    c.onPosition('/c', const Duration(milliseconds: 1450), clip);
+    expect(c.onPosition('/c', const Duration(milliseconds: 1600), clip), isNull);
+  });
 }
 
