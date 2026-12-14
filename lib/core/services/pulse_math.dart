@@ -12,7 +12,10 @@ class PulseFrame {
   /// Overall loudness, 0..1.
   final double level;
 
-  const PulseFrame(this.wave, this.bands, this.level);
+  /// Peak caps above [bands] (same length, or empty).
+  final List<double> caps;
+
+  const PulseFrame(this.wave, this.bands, this.level, {this.caps = const []});
 
   static const wavePointCount = 64;
   static const bandCount = 24;
@@ -106,4 +109,66 @@ double bounce(int i, int head, List<double> bands, {int reach = 16}) {
   if (d > reach || bands.isEmpty) return 1;
   final band = bands[(d * bands.length ~/ (reach + 1)).clamp(0, bands.length - 1)];
   return 1 + 0.7 * band * (1 - d / (reach + 1));
+}
+
+/// Turns raw band levels into meter bars that move with the music: each
+/// band is compared with its own recent level (so steady sounds settle and
+/// beats, hits and new notes jump), bars rise at once and fall with gravity,
+/// and a peak cap holds briefly at each bar's high point before drifting down.
+class BandMeter {
+  /// How fast a band's "recent level" follows it (per frame).
+  static const _follow = 0.06;
+  static const _fall = 0.06;
+  static const _capFall = 0.015;
+  static const _capHold = 8;
+
+  final List<double> _avg, _dev;
+  final List<double> levels, caps;
+  final List<int> _hold;
+  bool _started = false;
+
+  BandMeter(int n)
+      : _avg = List.filled(n, 0.0),
+        _dev = List.filled(n, 0.0),
+        levels = List.filled(n, 0.0),
+        caps = List.filled(n, 0.0),
+        _hold = List.filled(n, 0);
+
+  List<double> update(List<double> raw) {
+    final n = min(raw.length, levels.length);
+    if (!_started) {
+      for (var i = 0; i < n; i++) {
+        _avg[i] = raw[i];
+      }
+      _started = true;
+    }
+    for (var i = 0; i < n; i++) {
+      final v = raw[i];
+      final diff = v - _avg[i];
+      // Above its recent level → tall; at it → low; silence → nothing.
+      final contrast = (0.2 + diff / (3 * max(_dev[i], 0.04))).clamp(0.0, 1.0);
+      final target = contrast * min(1.0, v / 0.15);
+      _avg[i] += diff * _follow;
+      _dev[i] += (diff.abs() - _dev[i]) * _follow;
+
+      levels[i] = target >= levels[i] ? target : max(target, levels[i] - _fall);
+      if (levels[i] >= caps[i]) {
+        caps[i] = levels[i];
+        _hold[i] = _capHold;
+      } else if (_hold[i] > 0) {
+        _hold[i]--;
+      } else {
+        caps[i] = max(levels[i], caps[i] - _capFall);
+      }
+    }
+    return List.of(levels);
+  }
+
+  /// Bars and caps drop to the floor (paused, new song).
+  void reset() {
+    _started = false;
+    levels.fillRange(0, levels.length, 0);
+    caps.fillRange(0, caps.length, 0);
+    _hold.fillRange(0, _hold.length, 0);
+  }
 }

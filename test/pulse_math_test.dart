@@ -102,4 +102,53 @@ void main() {
       expect(bounce(50, 50, const []), 1.0);
     });
   });
+
+  group('BandMeter', () {
+    List<double> run(BandMeter m, List<double> raw, int frames) {
+      var out = <double>[];
+      for (var i = 0; i < frames; i++) {
+        out = m.update(raw);
+      }
+      return out;
+    }
+
+    test('a steady sound settles low instead of staying big', () {
+      final m = BandMeter(4);
+      expect(run(m, [0.9, 0.9, 0.9, 0.9], 90), everyElement(lessThan(0.35)));
+    });
+
+    test('a hit over a steady sound jumps high', () {
+      final m = BandMeter(4);
+      run(m, [0.5, 0.5, 0.5, 0.5], 90);
+      final hit = m.update([0.95, 0.5, 0.5, 0.5]);
+      expect(hit[0], greaterThan(0.8));
+      expect(hit[1], lessThan(0.4));
+    });
+
+    test('bars fall smoothly after a hit, not at once', () {
+      final m = BandMeter(1);
+      run(m, [0.5], 90);
+      m.update([0.95]);
+      final next = m.update([0.5]);
+      expect(next[0], greaterThan(0.6));
+      expect(run(m, [0.5], 30)[0], lessThan(0.4));
+    });
+
+    test('peak caps hold, then drift down, never below the bar', () {
+      final m = BandMeter(1);
+      run(m, [0.5], 90);
+      m.update([0.95]);
+      final peak = m.caps[0];
+      m.update([0.5]);
+      expect(m.caps[0], peak, reason: 'holds');
+      run(m, [0.5], 60);
+      expect(m.caps[0], lessThan(peak));
+      expect(m.caps[0], greaterThanOrEqualTo(m.levels[0]));
+    });
+
+    test('silence stays at the bottom', () {
+      final m = BandMeter(3);
+      expect(run(m, [0.0, 0.0, 0.0], 30), everyElement(lessThan(0.05)));
+    });
+  });
 }
