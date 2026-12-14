@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import '../services/library_service.dart';
 import '../services/metadata_service.dart';
@@ -238,6 +239,18 @@ class _GridPainter extends CustomPainter {
 }
 
 /// Hardware-style key: outline, fills neon when active, presses in.
+/// Short vibrations so controls feel physical.
+abstract final class Haptics {
+  /// Pressing a key.
+  static void tap() => HapticFeedback.lightImpact();
+
+  /// Crossing a step: a skip, a seek, a swipe.
+  static void tick() => HapticFeedback.selectionClick();
+
+  /// A gesture that did something lasting: queued a song, favorited it.
+  static void thud() => HapticFeedback.mediumImpact();
+}
+
 class CyberKey extends StatefulWidget {
   final IconData icon;
   final VoidCallback onTap;
@@ -280,7 +293,10 @@ class _CyberKeyState extends State<CyberKey> {
       onTapDown: (_) => setState(() => _down = true),
       onTapCancel: () => setState(() => _down = false),
       onTapUp: (_) => setState(() => _down = false),
-      onTap: widget.onTap,
+      onTap: () {
+        Haptics.tap();
+        widget.onTap();
+      },
       child: AnimatedScale(
         scale: _down ? 0.92 : 1,
         duration: const Duration(milliseconds: 80),

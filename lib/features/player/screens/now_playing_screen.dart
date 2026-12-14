@@ -363,8 +363,10 @@ class _PlayerPageState extends State<_PlayerPage> {
   void _onDragEnd(DragEndDetails d, double width) {
     final v = d.primaryVelocity ?? 0;
     if (_dx < -width * 0.25 || v < -600) {
+      Haptics.tick();
       widget.ctrl.playNext();
     } else if (_dx > width * 0.25 || v > 600) {
+      Haptics.tick();
       widget.ctrl.playPrev();
     }
     setState(() => _dx = 0);
@@ -533,12 +535,18 @@ class _WaveSeekBarState extends State<_WaveSeekBar> {
             final w = box.maxWidth;
             return GestureDetector(
               behavior: HitTestBehavior.opaque,
-              onHorizontalDragStart: total > 0 ? (d) => seekFrom(d.localPosition.dx, w) : null,
+              onHorizontalDragStart: total > 0
+                  ? (d) {
+                      Haptics.tick();
+                      seekFrom(d.localPosition.dx, w);
+                    }
+                  : null,
               onHorizontalDragUpdate: total > 0 ? (d) => seekFrom(d.localPosition.dx, w) : null,
               onHorizontalDragEnd: total > 0
                   ? (_) {
                       final d = _drag;
                       if (d != null) {
+                        Haptics.tick();
                         ctrl.seekTo(Duration(milliseconds: (total * d).round()));
                       }
                       setState(() => _drag = null);
@@ -546,6 +554,7 @@ class _WaveSeekBarState extends State<_WaveSeekBar> {
                   : null,
               onTapUp: total > 0
                   ? (d) {
+                      Haptics.tick();
                       ctrl.seekTo(Duration(
                           milliseconds: (total * (d.localPosition.dx / w).clamp(0.0, 1.0)).round()));
                     }

@@ -613,12 +613,21 @@ class MiniPlayer extends StatelessWidget {
       return GestureDetector(
         onTap: openNowPlaying,
         onVerticalDragEnd: (d) {
-          if ((d.primaryVelocity ?? 0) < -300) openNowPlaying();
+          if ((d.primaryVelocity ?? 0) < -300) {
+            Haptics.tick();
+            openNowPlaying();
+          }
         },
         onHorizontalDragEnd: (d) {
           final v = d.primaryVelocity ?? 0;
-          if (v < -300) ctrl.playNext();
-          if (v > 300) ctrl.playPrev();
+          if (v < -300) {
+            Haptics.tick();
+            ctrl.playNext();
+          }
+          if (v > 300) {
+            Haptics.tick();
+            ctrl.playPrev();
+          }
         },
         child: Container(
           decoration: const BoxDecoration(
@@ -674,7 +683,10 @@ class MiniPlayer extends StatelessWidget {
                 ),
                 IconButton(
                   icon: const Icon(Icons.skip_next_sharp),
-                  onPressed: ctrl.playNext,
+                  onPressed: () {
+                    Haptics.tap();
+                    ctrl.playNext();
+                  },
                 ),
               ]),
             ),
