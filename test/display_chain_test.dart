@@ -117,4 +117,13 @@ void main() {
     expect(m?.customTitle, 'Old');
     expect(m?.genre, isNull);
   });
+
+  test('a tagged title with " - " in it is shown as tagged', () {
+    const p = '/Music/queen.flac';
+    tags[p] = const TrackTags(title: 'Bohemian Rhapsody - Remastered 2011', artist: 'Queen');
+    final s = svc();
+    expect(s.displayTitle(p, 'queen'), 'Bohemian Rhapsody - Remastered 2011');
+    expect(s.displayArtist(p), 'Queen');
+  });
 }
+

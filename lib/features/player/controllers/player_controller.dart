@@ -131,6 +131,7 @@ class PlayerController extends GetxController {
   ListeningService? get _listening =>
       Get.isRegistered<ListeningService>() ? Get.find<ListeningService>() : null;
   final PlayCounter _playCounter = PlayCounter();
+  Worker? _metaWorker;
 
   MetadataService? get _meta =>
       Get.isRegistered<MetadataService>() ? Get.find<MetadataService>() : null;
@@ -161,6 +162,14 @@ class PlayerController extends GetxController {
       }),
     ]);
 
+    // Song info changed (an edit or an auto-fix): refresh the notification
+    // and home widget if it's the playing song.
+    final meta = _meta;
+    if (meta != null) {
+      _metaWorker = debounce(meta.revision, (_) => refreshCurrentSongNotification(),
+          time: const Duration(milliseconds: 400));
+    }
+
     _loadHidden();
     loadSongs().then((_) => _restoreSession());
     _lifecycle = AppLifecycleListener(
@@ -176,6 +185,7 @@ class PlayerController extends GetxController {
     for (final sub in _subscriptions) {
       sub.cancel();
     }
+    _metaWorker?.dispose();
     _lifecycle?.dispose();
     _sleepTimer?.cancel();
     _searchDebounce?.cancel();

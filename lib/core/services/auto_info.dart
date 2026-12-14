@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:get/get.dart';
@@ -11,7 +12,7 @@ import 'library_service.dart';
 import 'metadata_service.dart';
 
 typedef Searcher = Future<List<InfoMatch>> Function(String term);
-typedef ArtSaver = Future<String?> Function(String url, String key);
+typedef ArtSaver = Future<String?> Function(String url, String fileName);
 typedef HasArt = Future<bool> Function(String path);
 typedef SongRef = ({String path, String name});
 
@@ -81,35 +82,69 @@ class AutoInfoService extends GetxService {
     if (own?.customTitle != null && own?.customArtist != null) return false;
     final tags = meta?.tags(path);
     final raw = tags?.title ?? name;
-    return (tags?.artist ?? '').trim().isEmpty || looksMessy(raw);
+    final artist = tags?.artist?.trim() ?? '';
+    return artist.isEmpty || tagTitleNeedsTidy(raw, artist);
   }
 
-  void stop() => running.value = false;
+  /// Bumped by every start and stop; a loop from an older run exits.
+  int _run = 0;
+
+  /// The latest run; a new run waits for a stopped one's last lookup.
+  Future<void>? _active;
+
+  void stop() {
+    if (!running.value) return;
+    _run++;
+    running.value = false;
+    message.value = 'Stopped at ${done.value} of ${total.value}';
+  }
 
   /// Looks up every song in [songs] that [needsLookup]. Stops on the first
   /// network error; finished songs keep their results.
   Future<void> fixAll(List<SongRef> songs) async {
     if (running.value) return;
-    final todo = songs.where((s) => needsLookup(s.path, s.name)).toList();
-    total.value = todo.length;
-    done.value = 0;
-    message.value = todo.isEmpty ? 'Nothing to fix' : '';
-    running.value = todo.isNotEmpty;
-    for (final (i, s) in todo.indexed) {
-      if (!running.value) break;
-      if (i > 0 && spacing > Duration.zero) await Future.delayed(spacing);
-      try {
-        await _lookupAndStore(s.path, s.name);
-        done.value++;
-      } on LookupError catch (e) {
-        message.value = '${e.message}. Fixed ${done.value} of ${total.value}.';
-        break;
+    final run = ++_run;
+    bool live() => run == _run;
+    running.value = true;
+    message.value = '';
+    final previous = _active;
+    final finished = Completer<void>();
+    _active = finished.future;
+    try {
+      if (previous != null) await previous;
+      if (!live()) return;
+      final todo = songs.where((s) => needsLookup(s.path, s.name)).toList();
+      total.value = todo.length;
+      done.value = 0;
+      if (todo.isEmpty) {
+        message.value = 'Nothing to fix';
+        return;
       }
+      for (final (i, s) in todo.indexed) {
+        if (!live()) return;
+        if (i > 0 && spacing > Duration.zero) await Future.delayed(spacing);
+        if (!live()) return;
+        // It may have been fixed by hand ("Find info online") meanwhile.
+        if (needsLookup(s.path, s.name)) {
+          try {
+            await _lookupAndStore(s.path, s.name);
+          } on LookupError catch (e) {
+            if (live()) {
+              message.value =
+                  '${e.message}. Fixed ${done.value} of ${total.value}.';
+            }
+            return;
+          }
+        }
+        if (live()) done.value++;
+      }
+      if (live()) message.value = 'Done: ${reviewPaths.length} to review';
+    } catch (e) {
+      if (live()) message.value = 'Something went wrong: $e';
+    } finally {
+      if (live()) running.value = false;
+      finished.complete();
     }
-    if (running.value && message.value.isEmpty) {
-      message.value = 'Done: ${reviewPaths.length} to review';
-    }
-    running.value = false;
   }
 
   /// Looks up songs that found no match before. Skipped ones stay skipped.
@@ -133,9 +168,10 @@ class AutoInfoService extends GetxService {
       return;
     }
     if (isConfident(match, w)) {
-      await applyMatch(path, match);
+      await applyMatch(path, match, artMustLoad: true);
     } else {
-      await _box?.put(safeKey(path), {..._fields(path, match), 'state': 'review'});
+      await _box
+          ?.put(safeKey(path), {..._fields(path, match), 'state': 'review'});
       if (!reviewPaths.contains(path)) reviewPaths.add(path);
     }
   }
@@ -157,18 +193,34 @@ class AutoInfoService extends GetxService {
   }
 
   /// Applies [m] to [path], saving its artwork unless the file has its own.
-  Future<void> applyMatch(String path, InfoMatch m) async {
+  /// With [artMustLoad] (background runs) a failed download throws
+  /// [LookupError] and nothing is stored, so the song is tried again later.
+  /// Each cover gets a new file name so no stale image is shown from cache.
+  Future<void> applyMatch(String path, InfoMatch m,
+      {bool artMustLoad = false}) async {
     String? art;
     final url = m.artUrl;
     if (url != null && !await _hasEmbeddedArt(path)) {
       try {
-        art = await _saveArt(url, safeKey(path));
-      } catch (_) {}
+        art = await _saveArt(url,
+            '${safeKey(path)}_${DateTime.now().microsecondsSinceEpoch}.jpg');
+      } catch (_) {
+        art = null;
+      }
+      if (art == null && artMustLoad) throw const LookupError('No connection');
     }
+    final old = entry(path)?['art'];
     await _box?.put(
         safeKey(path), {..._fields(path, m), 'art': art, 'state': 'applied'});
+    if (old is String && old != art) _deleteFile(old);
     reviewPaths.remove(path);
     _changed();
+  }
+
+  void _deleteFile(String path) {
+    try {
+      File(path).deleteSync();
+    } catch (_) {}
   }
 
   /// Applies a suggestion waiting in the review list.
@@ -193,37 +245,34 @@ class AutoInfoService extends GetxService {
 
   Future<void> undo(String path) async {
     final art = entry(path)?['art'];
-    if (art is String) {
-      try {
-        File(art).deleteSync();
-      } catch (_) {}
-    }
+    if (art is String) _deleteFile(art);
     await _box?.delete(safeKey(path));
     reviewPaths.remove(path);
     _changed();
   }
 
+  /// Undoes every applied fix. Skipped and no-match songs stay remembered.
   Future<void> undoAll() async {
     final box = _box;
     if (box == null) return;
     for (final v in box.values.toList()) {
-      if (v case {'p': final String p}) await undo(p);
+      if (v case {'state': 'applied', 'p': final String p}) await undo(p);
     }
-    await box.clear();
-    _changed();
   }
 
   int get appliedCount =>
-      _box?.values.where((v) => v is Map && v['state'] == 'applied').length ?? 0;
+      _box?.values.where((v) => v is Map && v['state'] == 'applied').length ??
+      0;
 }
 
-Future<String?> _downloadArt(String url, String key) async {
-  final res = await http.get(Uri.parse(url)).timeout(const Duration(seconds: 15));
+Future<String?> _downloadArt(String url, String fileName) async {
+  final res =
+      await http.get(Uri.parse(url)).timeout(const Duration(seconds: 15));
   if (res.statusCode != 200 || res.bodyBytes.isEmpty) return null;
   final docs = await getApplicationDocumentsDirectory();
   final dir = Directory('${docs.path}/auto_art');
   await dir.create(recursive: true);
-  final file = File('${dir.path}/$key.jpg');
+  final file = File('${dir.path}/$fileName');
   await file.writeAsBytes(res.bodyBytes, flush: true);
   return file.path;
 }

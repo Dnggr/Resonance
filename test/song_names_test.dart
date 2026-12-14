@@ -57,4 +57,30 @@ void main() {
       expect(similarity('Creed', 'Creed Bratton'), lessThan(0.8));
     });
   });
+
+  group('review fixes', () {
+    test('a tagged title is only tidied when it starts with the tagged artist', () {
+      expect(tagTitleNeedsTidy('Bohemian Rhapsody - Remastered 2011', 'Queen'), isFalse);
+      expect(tagTitleNeedsTidy('Song (Video Edit)', 'Band'), isFalse);
+      expect(tagTitleNeedsTidy('Creed - One Last Breath (Official Video)', 'Creed'), isTrue);
+      expect(tagTitleNeedsTidy('Creed - One Last Breath', null), isTrue);
+      expect(tagTitleNeedsTidy('One Last Breath', null), isFalse);
+    });
+
+    test('a track number is not an artist', () {
+      expectTidy('01 - Track Name', 'Track Name', null);
+    });
+
+    test('square-bracket feat credits keep matching brackets', () {
+      expectTidy('Song [ft. Bob]', 'Song (feat. Bob)', null);
+    });
+
+    test('a live or edited release is not a perfect match for the studio title', () {
+      expect(similarity('One Last Breath', 'One Last Breath (Live Audio)', keepJunkInB: true),
+          lessThan(0.85));
+      expect(similarity('Smoke', 'Smoke (feat. X)', keepJunkInB: true),
+          greaterThanOrEqualTo(0.85));
+    });
+  });
 }
+
