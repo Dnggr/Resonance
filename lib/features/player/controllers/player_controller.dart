@@ -494,6 +494,7 @@ class PlayerController extends GetxController {
       await _lib?.refreshTags();
       songs.assignAll(sorted(scanned));
       _applyFilter();
+      unawaited(_listening?.pruneMissing(scanned.map((s) => s.path).toSet()));
       if (Get.isRegistered<PlaylistController>()) {
         Get.find<PlaylistController>().pruneMissingSongs();
       }
@@ -532,6 +533,7 @@ class PlayerController extends GetxController {
       await _lib?.refreshTags();
       songs.assignAll(sorted(scanned));
       _applyFilter();
+      unawaited(_listening?.pruneMissing(scanned.map((s) => s.path).toSet()));
     } catch (e) {
       error.value = 'Could not load songs: $e';
     } finally {

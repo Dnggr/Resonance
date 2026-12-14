@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:math';
 
 import 'package:get/get.dart';
@@ -160,6 +161,34 @@ class ListeningService extends GetxService {
       'l': DateTime.now().millisecondsSinceEpoch,
     });
     revision.value++;
+  }
+
+  /// Forgets favorites and plays for files that were deleted. [library] is
+  /// the latest scan; an empty scan (no permission yet) prunes nothing. A path
+  /// is dropped only if the scan missed it, the file is gone, and its folder
+  /// still exists, so an unmounted SD card doesn't wipe anything.
+  Future<void> pruneMissing(Set<String> library) async {
+    if (library.isEmpty) return;
+    bool gone(String path) {
+      if (library.contains(path) || File(path).existsSync()) return false;
+      return File(path).parent.existsSync();
+    }
+
+    final staleFavs = favorites.where(gone).toList();
+    if (staleFavs.isNotEmpty) {
+      favorites.removeAll(staleFavs);
+      await _settings?.put('library.favorites', favorites.toList());
+    }
+    final box = _plays;
+    if (box == null) return;
+    final staleKeys = [
+      for (final key in box.keys)
+        if (box.get(key) case {'p': final String path} when gone(path)) key
+    ];
+    if (staleKeys.isNotEmpty) {
+      await box.deleteAll(staleKeys);
+      revision.value++;
+    }
   }
 
   Map<String, PlayStat>? _statsCache;
