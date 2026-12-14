@@ -22,6 +22,10 @@ jobs:
       - name: Build APK and commit it to main
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           AUTH="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
           git config --global http.https://github.com/.extraheader "$AUTH"
@@ -41,6 +45,19 @@ jobs:
           flutter pub get
           echo "== test"
           flutter test
+          echo "== signing"
+          if [ -n "${KEYSTORE_BASE64:-}" ]; then
+            printf '%s' "$KEYSTORE_BASE64" | base64 -d > android/app/upload-keystore.jks
+            {
+              echo "storeFile=upload-keystore.jks"
+              echo "storePassword=$KEYSTORE_PASSWORD"
+              echo "keyAlias=$KEY_ALIAS"
+              echo "keyPassword=${KEY_PASSWORD:-$KEYSTORE_PASSWORD}"
+            } > android/key.properties
+            echo "Using the release key from repository secrets"
+          else
+            echo "WARNING: no ANDROID_KEYSTORE_BASE64 secret; signing with a throwaway debug key"
+          fi
           echo "== build"
           flutter build apk --release
           echo "== commit"
@@ -56,6 +73,9 @@ jobs:
           bash /tmp/build.sh > /tmp/build.log 2>&1 || status=$?
           B64="$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
           sed -i -e "s|$TOKEN|***|g" -e "s|$B64|***|g" /tmp/build.log
+          for secret in "$KEYSTORE_PASSWORD" "$KEY_PASSWORD"; do
+            if [ -n "$secret" ]; then sed -i "s|$secret|***|g" /tmp/build.log; fi
+          done
           tail -n 80 /tmp/build.log
           if [ "$status" -ne 0 ]; then
             mkdir logs && cd logs && git init -q
