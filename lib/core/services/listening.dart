@@ -1,0 +1,108 @@
+import 'dart:math';
+
+import 'package:get/get.dart';
+import 'package:hive/hive.dart';
+
+/// How often a song was played and when it was last played.
+class PlayStat {
+  final int count;
+  final int lastMs;
+  const PlayStat({required this.count, required this.lastMs});
+}
+
+/// A play counts once the song has run for 30 s, or half of it if shorter.
+Duration playThreshold(Duration total) {
+  const cap = Duration(seconds: 30);
+  if (total <= Duration.zero) return cap;
+  final half = total ~/ 2;
+  return half < cap ? half : cap;
+}
+
+/// The position jumped back (a repeat-one loop or a restart): count again.
+bool shouldResetCount(Duration previous, Duration now) =>
+    now < previous - const Duration(seconds: 5);
+
+List<String> _ranked(Map<String, PlayStat> stats, Set<String> library,
+    int Function(PlayStat a, PlayStat b) cmp, int limit) {
+  final entries = stats.entries.where((e) => library.contains(e.key)).toList()
+    ..sort((a, b) => cmp(a.value, b.value));
+  return entries.take(limit).map((e) => e.key).toList();
+}
+
+List<String> recentPaths(Map<String, PlayStat> stats, Set<String> library,
+        {int limit = 20}) =>
+    _ranked(stats, library, (a, b) => b.lastMs.compareTo(a.lastMs), limit);
+
+List<String> mostPlayedPaths(Map<String, PlayStat> stats, Set<String> library,
+        {int limit = 20}) =>
+    _ranked(stats, library, (a, b) {
+      final c = b.count.compareTo(a.count);
+      return c != 0 ? c : b.lastMs.compareTo(a.lastMs);
+    }, limit);
+
+/// Songs never played, or not played for 30+ days, in random order.
+List<String> rediscoverPaths(Map<String, PlayStat> stats,
+    Iterable<String> library, DateTime now, Random rng,
+    {int limit = 25}) {
+  final cutoff =
+      now.subtract(const Duration(days: 30)).millisecondsSinceEpoch;
+  final pool = library.where((p) {
+    final s = stats[p];
+    return s == null || s.lastMs <= cutoff;
+  }).toList()
+    ..shuffle(rng);
+  return pool.take(limit).toList();
+}
+
+/// Favorites and play history, kept in Hive.
+class ListeningService extends GetxService {
+  final RxSet<String> favorites = <String>{}.obs;
+
+  /// Bumped on every recorded play so lists built from [stats] rebuild.
+  final RxInt revision = 0.obs;
+
+  Box<dynamic>? get _plays =>
+      Hive.isBoxOpen('plays') ? Hive.box<dynamic>('plays') : null;
+  Box<dynamic>? get _settings =>
+      Hive.isBoxOpen('settings') ? Hive.box<dynamic>('settings') : null;
+
+  @override
+  void onInit() {
+    super.onInit();
+    final saved = _settings?.get('library.favorites');
+    if (saved is List) favorites.addAll(saved.whereType<String>());
+  }
+
+  bool isFavorite(String path) => favorites.contains(path);
+
+  /// Returns the new state.
+  bool toggleFavorite(String path) {
+    final on = !favorites.contains(path);
+    on ? favorites.add(path) : favorites.remove(path);
+    _settings?.put('library.favorites', favorites.toList());
+    return on;
+  }
+
+  void recordPlay(String path) {
+    final box = _plays;
+    if (box == null) return;
+    final old = box.get(path);
+    final count = old is Map ? (old['c'] as int? ?? 0) : 0;
+    box.put(path, {'c': count + 1, 'l': DateTime.now().millisecondsSinceEpoch});
+    revision.value++;
+  }
+
+  Map<String, PlayStat> get stats {
+    revision.value;
+    final box = _plays;
+    if (box == null) return const {};
+    final out = <String, PlayStat>{};
+    for (final key in box.keys) {
+      final v = box.get(key);
+      if (key is String && v is Map) {
+        out[key] = PlayStat(count: v['c'] as int? ?? 0, lastMs: v['l'] as int? ?? 0);
+      }
+    }
+    return out;
+  }
+}
