@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:hive/hive.dart';
+import '../utils/hive_keys.dart';
 
 const _channel = MethodChannel('com.resonance/library');
 
@@ -91,7 +92,7 @@ class LibraryService extends GetxService {
   /// 0..100 loudness per bucket; cached on disk.
   Future<List<int>?> waveform(String path, {int buckets = 96}) {
     return _waves.putIfAbsent(path, () async {
-      final key = '$path|$buckets|${_modified(path)}';
+      final key = safeKey('$path|$buckets|${_modified(path)}');
       final cached = _waveBox?.get(key);
       if (cached is List) return cached.whereType<int>().toList();
       if (!_android) return null;

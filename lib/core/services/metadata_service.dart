@@ -1,6 +1,7 @@
 import 'package:get/get.dart';
 import 'package:hive/hive.dart';
 import '../models/song_metadata.dart';
+import '../utils/hive_keys.dart';
 import 'library_service.dart';
 
 /// Display info for a song. Priority: your edits > file tags > file name.
@@ -17,9 +18,29 @@ class MetadataService extends GetxController {
     _box = Hive.box<SongMetadata>('song_metadata');
   }
 
+  /// Moves records saved under raw-path keys to [safeKey] keys. Run once at
+  /// startup, before the service is used.
+  static Future<void> migrateLegacyKeys(Box<SongMetadata> box) async {
+    final legacy = box.keys.where(isLegacyPathKey).toList();
+    for (final key in legacy) {
+      final old = box.get(key);
+      await box.delete(key);
+      if (old == null) continue;
+      await box.put(
+          safeKey(old.filePath),
+          SongMetadata(
+            filePath: old.filePath,
+            customTitle: old.customTitle,
+            customArtist: old.customArtist,
+            customAlbum: old.customAlbum,
+            artImagePath: old.artImagePath,
+          ));
+    }
+  }
+
   SongMetadata? get(String filePath) {
     revision.value;
-    return _box.get(filePath);
+    return _box.get(safeKey(filePath));
   }
 
   TrackTags? tags(String filePath) {
@@ -30,12 +51,12 @@ class MetadataService extends GetxController {
   }
 
   Future<void> save(SongMetadata meta) async {
-    await _box.put(meta.filePath, meta);
+    await _box.put(safeKey(meta.filePath), meta);
     revision.value++;
   }
 
   Future<void> delete(String filePath) async {
-    await _box.delete(filePath);
+    await _box.delete(safeKey(filePath));
     revision.value++;
   }
 

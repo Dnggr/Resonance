@@ -1,8 +1,8 @@
-import 'dart:convert';
 import 'dart:math';
 
 import 'package:get/get.dart';
 import 'package:hive/hive.dart';
+import '../utils/hive_keys.dart';
 
 /// How often a song was played and when it was last played.
 class PlayStat {
@@ -118,17 +118,6 @@ List<String> smartPaths(SmartList kind, Map<String, PlayStat> stats,
   };
 }
 
-/// Hive keys are limited to 255 bytes, which long non-ASCII paths exceed, so
-/// plays are keyed by a 64-bit FNV-1a hash and the path is kept in the value.
-String playKey(String path) {
-  var h = 0xcbf29ce484222325;
-  for (final b in utf8.encode(path)) {
-    h ^= b;
-    h *= 0x100000001b3;
-  }
-  return h.toUnsigned(64).toRadixString(16).padLeft(16, '0');
-}
-
 /// Favorites and play history, kept in Hive.
 class ListeningService extends GetxService {
   final RxSet<String> favorites = <String>{}.obs;
@@ -161,7 +150,7 @@ class ListeningService extends GetxService {
   void recordPlay(String path) {
     final box = _plays;
     if (box == null) return;
-    final key = playKey(path);
+    final key = safeKey(path);
     final old = box.get(key);
     final count = old is Map ? (old['c'] as int? ?? 0) : 0;
     box.put(key, {
