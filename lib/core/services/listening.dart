@@ -22,6 +22,28 @@ Duration playThreshold(Duration total) {
 bool shouldResetCount(Duration previous, Duration now) =>
     now < previous - const Duration(seconds: 5);
 
+/// Decides when the song that is playing has earned a play.
+class PlayCounter {
+  String? _counted;
+  Duration _last = Duration.zero;
+
+  /// Call when a new song starts. Pass [resumed] when it picks up mid-song
+  /// from a saved session, so the restore itself isn't counted as a play.
+  void reset({String? resumed}) {
+    _counted = resumed;
+    _last = Duration.zero;
+  }
+
+  /// Returns [path] the first time it crosses the play threshold.
+  String? onPosition(String path, Duration pos, Duration total) {
+    if (shouldResetCount(_last, pos)) _counted = null;
+    _last = pos;
+    if (_counted == path || pos < playThreshold(total)) return null;
+    _counted = path;
+    return path;
+  }
+}
+
 List<String> _ranked(Map<String, PlayStat> stats, Set<String> library,
     int Function(PlayStat a, PlayStat b) cmp, int limit) {
   final entries = stats.entries.where((e) => library.contains(e.key)).toList()

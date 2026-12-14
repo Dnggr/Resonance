@@ -60,4 +60,37 @@ void main() {
     final lib = [for (var i = 0; i < 40; i++) '/s$i'];
     expect(rediscoverPaths({}, lib, DateTime(2026), Random(1)).length, 25);
   });
+
+  group('PlayCounter', () {
+    const four = Duration(minutes: 4);
+    test('reports a song once when it passes the threshold', () {
+      final c = PlayCounter();
+      expect(c.onPosition('/a', const Duration(seconds: 10), four), isNull);
+      expect(c.onPosition('/a', const Duration(seconds: 31), four), '/a');
+      expect(c.onPosition('/a', const Duration(seconds: 60), four), isNull);
+    });
+    test('a repeat-one loop counts the song again', () {
+      final c = PlayCounter();
+      c.onPosition('/a', const Duration(seconds: 200), four);
+      expect(c.onPosition('/a', const Duration(seconds: 1), four), isNull);
+      expect(c.onPosition('/a', const Duration(seconds: 31), four), '/a');
+    });
+    test('a new song after reset is counted', () {
+      final c = PlayCounter();
+      c.onPosition('/a', const Duration(seconds: 40), four);
+      c.reset();
+      expect(c.onPosition('/b', const Duration(seconds: 40), four), '/b');
+    });
+    test('replaying the same song from a new queue counts again after reset', () {
+      final c = PlayCounter();
+      c.onPosition('/a', const Duration(seconds: 40), four);
+      c.reset();
+      expect(c.onPosition('/a', const Duration(seconds: 40), four), '/a');
+    });
+    test('a song resumed from a saved session is not counted again', () {
+      final c = PlayCounter();
+      c.reset(resumed: '/a');
+      expect(c.onPosition('/a', const Duration(seconds: 120), four), isNull);
+    });
+  });
 }
