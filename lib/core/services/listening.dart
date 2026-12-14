@@ -108,8 +108,9 @@ extension SmartListLabel on SmartList {
 /// for favorites). Rediscover is shuffled with a per-day seed so it doesn't
 /// reshuffle while you browse.
 List<String> smartPaths(SmartList kind, Map<String, PlayStat> stats,
-    Set<String> favorites, List<String> library, DateTime now) {
-  final inLibrary = library.toSet();
+    Set<String> favorites, List<String> library, DateTime now,
+    {Set<String>? librarySet}) {
+  final inLibrary = librarySet ?? library.toSet();
   return switch (kind) {
     SmartList.favorites => library.where(favorites.contains).toList(),
     SmartList.recent => recentPaths(stats, inLibrary),
