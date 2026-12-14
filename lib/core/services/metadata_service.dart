@@ -1,13 +1,53 @@
 import 'package:get/get.dart';
 import 'package:hive/hive.dart';
 import '../models/song_metadata.dart';
+import '../utils/audio_files.dart';
 import '../utils/hive_keys.dart';
+import '../utils/song_names.dart';
 import 'library_service.dart';
 
-/// Display info for a song. Priority: your edits > file tags > file name.
+/// Display info for a song. Priority: your edits > auto-fix (found online)
+/// > file tags > tidied file name.
 class MetadataService extends GetxController {
   late Box<SongMetadata> _box;
   final RxInt revision = 0.obs;
+
+  /// Overrides where file tags come from (tests).
+  final TrackTags? Function(String path)? tagLookup;
+  MetadataService({this.tagLookup});
+
+  Box<dynamic>? get _autoBox =>
+      Hive.isBoxOpen('auto_info') ? Hive.box<dynamic>('auto_info') : null;
+
+  /// The applied auto-fix for [filePath], if any.
+  Map? auto(String filePath) {
+    revision.value;
+    final v = _autoBox?.get(safeKey(filePath));
+    return v is Map && v['state'] == 'applied' ? v : null;
+  }
+
+  String? _autoField(String filePath, String field) {
+    final v = auto(filePath)?[field];
+    return v is String ? _clean(v) : null;
+  }
+
+  final Map<String, TidyName> _tidyCache = {};
+  TidyName _tidy(String raw) => _tidyCache.putIfAbsent(raw, () => tidyName(raw));
+  final Map<String, bool> _messyCache = {};
+  bool _messy(String raw) => _messyCache.putIfAbsent(raw, () => looksMessy(raw));
+
+  /// Title tag, or the file name when there's no title tag.
+  String _rawName(String filePath) =>
+      _clean(tags(filePath)?.title) ?? stripAudioExt(filePath.split('/').last);
+
+  /// Tags we can trust as-is: an artist is set and the title isn't a
+  /// video-style name.
+  bool _tagsClean(String filePath) {
+    final t = tags(filePath);
+    return _clean(t?.artist) != null &&
+        _clean(t?.title) != null &&
+        !_messy(t!.title!);
+  }
 
   LibraryService? get _lib =>
       Get.isRegistered<LibraryService>() ? Get.find<LibraryService>() : null;
@@ -36,6 +76,7 @@ class MetadataService extends GetxController {
         customArtist: old.customArtist,
         customAlbum: old.customAlbum,
         artImagePath: old.artImagePath,
+        genre: old.genre,
       );
     }
     if (moved.isNotEmpty) await box.putAll(moved);
@@ -48,6 +89,8 @@ class MetadataService extends GetxController {
   }
 
   TrackTags? tags(String filePath) {
+    final override = tagLookup;
+    if (override != null) return override(filePath);
     final lib = _lib;
     if (lib == null) return null;
     lib.revision.value;
@@ -71,22 +114,32 @@ class MetadataService extends GetxController {
 
   String displayTitle(String filePath, String fallbackName) =>
       _clean(get(filePath)?.customTitle) ??
-      _clean(tags(filePath)?.title) ??
-      fallbackName;
+      _autoField(filePath, 'title') ??
+      (_tagsClean(filePath)
+          ? tags(filePath)!.title!.trim()
+          : _tidy(_clean(tags(filePath)?.title) ?? fallbackName).title);
 
   String displayArtist(String filePath) =>
       _clean(get(filePath)?.customArtist) ??
+      _autoField(filePath, 'artist') ??
       _clean(tags(filePath)?.artist) ??
+      _tidy(_rawName(filePath)).artist ??
       'Unknown Artist';
 
   String displayAlbum(String filePath) =>
       _clean(get(filePath)?.customAlbum) ??
+      _autoField(filePath, 'album') ??
       _clean(tags(filePath)?.album) ??
       'Unknown Album';
 
   String displayGenre(String filePath) =>
-      _clean(tags(filePath)?.genre) ?? 'Unknown Genre';
+      _clean(get(filePath)?.genre) ??
+      _autoField(filePath, 'genre') ??
+      _clean(tags(filePath)?.genre) ??
+      'Unknown Genre';
 
-  /// Your own picked art only. Embedded art comes from [LibraryService.artwork].
-  String? artImagePath(String filePath) => get(filePath)?.artImagePath;
+  /// Your own picked art, else art found by the auto-fix. Embedded art comes
+  /// from [LibraryService.artwork].
+  String? artImagePath(String filePath) =>
+      _clean(get(filePath)?.artImagePath) ?? _autoField(filePath, 'art');
 }

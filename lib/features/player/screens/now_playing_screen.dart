@@ -1170,6 +1170,7 @@ class _EditMetadataSheetState extends State<EditMetadataSheet> {
   late TextEditingController _titleCtrl;
   late TextEditingController _artistCtrl;
   late TextEditingController _albumCtrl;
+  late TextEditingController _genreCtrl;
   String? _artPath;
   String? _savedArtPath;
   bool _saving = false;
@@ -1184,6 +1185,7 @@ class _EditMetadataSheetState extends State<EditMetadataSheet> {
     _titleCtrl = TextEditingController(text: meta?.customTitle ?? '');
     _artistCtrl = TextEditingController(text: meta?.customArtist ?? '');
     _albumCtrl = TextEditingController(text: meta?.customAlbum ?? '');
+    _genreCtrl = TextEditingController(text: meta?.genre ?? '');
     _artPath = meta?.artImagePath;
     _savedArtPath = _artPath;
   }
@@ -1194,6 +1196,7 @@ class _EditMetadataSheetState extends State<EditMetadataSheet> {
     _titleCtrl.dispose();
     _artistCtrl.dispose();
     _albumCtrl.dispose();
+    _genreCtrl.dispose();
     super.dispose();
   }
 
@@ -1232,6 +1235,7 @@ class _EditMetadataSheetState extends State<EditMetadataSheet> {
         customArtist: v(_artistCtrl),
         customAlbum: v(_albumCtrl),
         artImagePath: _artPath,
+        genre: v(_genreCtrl),
       ));
       if (_savedArtPath != _artPath) _deleteOwnArt(_savedArtPath);
       _savedArtPath = _artPath;
@@ -1246,7 +1250,6 @@ class _EditMetadataSheetState extends State<EditMetadataSheet> {
   Widget build(BuildContext context) {
     final hasArt = _artPath != null && File(_artPath!).existsSync();
     final ctrl = Get.find<PlayerController>();
-    final tags = ctrl.tagsOf(widget.song);
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
       child: SingleChildScrollView(
@@ -1291,11 +1294,13 @@ class _EditMetadataSheetState extends State<EditMetadataSheet> {
                     ),
                   ]),
                   const SizedBox(height: 18),
-                  _field(_titleCtrl, 'Title', tags?.title ?? widget.song.name),
+                  _field(_titleCtrl, 'Title', ctrl.titleOf(widget.song)),
                   const SizedBox(height: 10),
-                  _field(_artistCtrl, 'Artist', tags?.artist ?? 'Unknown Artist'),
+                  _field(_artistCtrl, 'Artist', ctrl.artistOf(widget.song)),
                   const SizedBox(height: 10),
-                  _field(_albumCtrl, 'Album', tags?.album ?? 'Unknown Album'),
+                  _field(_albumCtrl, 'Album', ctrl.albumOf(widget.song)),
+                  const SizedBox(height: 10),
+                  _field(_genreCtrl, 'Genre', ctrl.genreOf(widget.song)),
                   const SizedBox(height: 20),
                   ElevatedButton(
                     onPressed: _saving ? null : _save,
