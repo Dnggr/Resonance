@@ -19,11 +19,15 @@ class SongMetadata extends HiveObject {
   @HiveField(4)
   String? artImagePath;
 
+  @HiveField(5)
+  String? genre;
+
   SongMetadata({
     required this.filePath,
     this.customTitle,
     this.customArtist,
     this.customAlbum,
     this.artImagePath,
+    this.genre,
   });
 }

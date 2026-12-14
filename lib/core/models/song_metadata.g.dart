@@ -19,13 +19,14 @@ class SongMetadataAdapter extends TypeAdapter<SongMetadata> {
       customArtist: fields[2] as String?,
       customAlbum: fields[3] as String?,
       artImagePath: fields[4] as String?,
+      genre: fields[5] as String?,
     );
   }
 
   @override
   void write(BinaryWriter writer, SongMetadata obj) {
     writer
-      ..writeByte(5)
+      ..writeByte(6)
       ..writeByte(0)
       ..write(obj.filePath)
       ..writeByte(1)
@@ -35,7 +36,9 @@ class SongMetadataAdapter extends TypeAdapter<SongMetadata> {
       ..writeByte(3)
       ..write(obj.customAlbum)
       ..writeByte(4)
-      ..write(obj.artImagePath);
+      ..write(obj.artImagePath)
+      ..writeByte(5)
+      ..write(obj.genre);
   }
 
   @override
