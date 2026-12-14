@@ -10,7 +10,7 @@ android {
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
-        // FIX 1: Core library desugaring (flutter_local_notifications needs this)
+        // Core library desugaring for newer Java APIs on old Android versions
         isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -47,6 +47,6 @@ flutter {
 }
 
 dependencies {
-    // FIX 4: Desugar library — required for flutter_local_notifications + audio_service
+    // Desugar library for the setting above
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
 }
