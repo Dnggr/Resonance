@@ -93,4 +93,28 @@ void main() {
       expect(c.onPosition('/a', const Duration(seconds: 120), four), isNull);
     });
   });
+
+  group('smartPaths', () {
+    final lib = ['/a', '/b', '/c'];
+    final now = DateTime(2026, 12, 14, 9);
+    test('favorites follow library order and skip missing songs', () {
+      expect(smartPaths(SmartList.favorites, {}, {'/c', '/a', '/gone'}, lib, now),
+          ['/a', '/c']);
+    });
+    test('rediscover stays the same through one day', () {
+      final big = [for (var i = 0; i < 60; i++) '/s$i'];
+      final morning = smartPaths(SmartList.rediscover, {}, {}, big, now);
+      final evening = smartPaths(
+          SmartList.rediscover, {}, {}, big, DateTime(2026, 12, 14, 22));
+      expect(evening, morning);
+    });
+    test('most played uses play counts', () {
+      final stats = {
+        '/a': const PlayStat(count: 1, lastMs: 5),
+        '/b': const PlayStat(count: 4, lastMs: 1),
+      };
+      expect(smartPaths(SmartList.mostPlayed, stats, {}, lib, now), ['/b', '/a']);
+    });
+  });
 }
+

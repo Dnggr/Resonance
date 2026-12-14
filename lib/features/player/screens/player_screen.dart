@@ -4,12 +4,13 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/cyber.dart';
 import '../../equalizer/screens/equalizer_screen.dart';
 import '../../library/screens/collection_screen.dart';
+import '../../library/screens/for_you_screen.dart';
 import '../../library/song_widgets.dart';
 import '../../playlist/screens/playlist_screen.dart';
 import '../controllers/player_controller.dart';
 import 'now_playing_screen.dart' show nowPlayingArtTag;
 
-/// Library home: Songs / Albums / Artists / Genres / Folders.
+/// Library home: For You / Songs / Albums / Artists / Genres / Folders.
 class PlayerScreen extends StatefulWidget {
   const PlayerScreen({super.key});
   @override
@@ -18,7 +19,7 @@ class PlayerScreen extends StatefulWidget {
 
 class _PlayerScreenState extends State<PlayerScreen>
     with SingleTickerProviderStateMixin {
-  static const _tabs = ['Songs', 'Albums', 'Artists', 'Genres', 'Folders'];
+  static const _tabs = ['For You', 'Songs', 'Albums', 'Artists', 'Genres', 'Folders'];
   late final TabController _tabCtrl = TabController(length: _tabs.length, vsync: this);
   final TextEditingController _searchCtrl = TextEditingController();
   final FocusNode _searchFocus = FocusNode();
@@ -35,7 +36,7 @@ class _PlayerScreenState extends State<PlayerScreen>
   void _toggleSearch(PlayerController ctrl) {
     setState(() => _searching = !_searching);
     if (_searching) {
-      _tabCtrl.animateTo(0);
+      _tabCtrl.animateTo(_tabs.indexOf('Songs'));
       _searchFocus.requestFocus();
     } else {
       _searchCtrl.clear();
@@ -85,6 +86,7 @@ class _PlayerScreenState extends State<PlayerScreen>
               }
               if (ctrl.songs.isEmpty) return _Empty(ctrl: ctrl);
               return TabBarView(controller: _tabCtrl, children: [
+                ForYouTab(ctrl: ctrl),
                 _SongsTab(ctrl: ctrl),
                 _AlbumsTab(ctrl: ctrl),
                 _GroupTab(ctrl: ctrl, kind: CollectionKind.artist),

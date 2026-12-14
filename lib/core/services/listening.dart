@@ -76,6 +76,34 @@ List<String> rediscoverPaths(Map<String, PlayStat> stats,
   return pool.take(limit).toList();
 }
 
+/// The automatic lists on the For You tab.
+enum SmartList { favorites, recent, mostPlayed, rediscover }
+
+extension SmartListLabel on SmartList {
+  String get label => switch (this) {
+        SmartList.favorites => 'Favorites',
+        SmartList.recent => 'Recently played',
+        SmartList.mostPlayed => 'Most played',
+        SmartList.rediscover => 'Rediscover',
+      };
+}
+
+/// Paths for [kind], limited to songs still in [library] (in library order
+/// for favorites). Rediscover is shuffled with a per-day seed so it doesn't
+/// reshuffle while you browse.
+List<String> smartPaths(SmartList kind, Map<String, PlayStat> stats,
+    Set<String> favorites, List<String> library, DateTime now) {
+  final inLibrary = library.toSet();
+  return switch (kind) {
+    SmartList.favorites => library.where(favorites.contains).toList(),
+    SmartList.recent => recentPaths(stats, inLibrary),
+    SmartList.mostPlayed => mostPlayedPaths(stats, inLibrary),
+    SmartList.rediscover => rediscoverPaths(stats, library, now,
+        Random(DateTime(now.year, now.month, now.day).millisecondsSinceEpoch ~/
+            Duration.millisecondsPerDay)),
+  };
+}
+
 /// Favorites and play history, kept in Hive.
 class ListeningService extends GetxService {
   final RxSet<String> favorites = <String>{}.obs;
@@ -114,8 +142,13 @@ class ListeningService extends GetxService {
     revision.value++;
   }
 
+  Map<String, PlayStat>? _statsCache;
+  int _statsRevision = -1;
+
   Map<String, PlayStat> get stats {
-    revision.value;
+    final rev = revision.value;
+    final cached = _statsCache;
+    if (cached != null && rev == _statsRevision) return cached;
     final box = _plays;
     if (box == null) return const {};
     final out = <String, PlayStat>{};
@@ -125,6 +158,7 @@ class ListeningService extends GetxService {
         out[key] = PlayStat(count: v['c'] as int? ?? 0, lastMs: v['l'] as int? ?? 0);
       }
     }
-    return out;
+    _statsRevision = rev;
+    return _statsCache = out;
   }
 }
