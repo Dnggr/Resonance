@@ -17,19 +17,23 @@ void main() {
   final tags = <String, TrackTags>{};
   var failAfter = -1;
 
-  AutoInfoService service() => AutoInfoService(
+  void Function(String term)? onSearch;
+  Object? artError;
+  AutoInfoService service({Duration spacing = Duration.zero}) => AutoInfoService(
         searcher: (term) async {
+          onSearch?.call(term);
           if (failAfter == 0) throw const LookupError('No connection');
           if (failAfter > 0) failAfter--;
           searched.add(term);
           return catalogue[term] ?? const [];
         },
-        artSaver: (url, key) async {
-          final f = File('${dir.path}/$key.jpg')..writeAsStringSync(url);
+        artSaver: (url, name) async {
+          if (artError != null) throw artError!;
+          final f = File('${dir.path}/$name')..writeAsStringSync(url);
           return f.path;
         },
         hasEmbeddedArt: (path) async => embeddedArt.contains(path),
-        spacing: Duration.zero,
+        spacing: spacing,
       )..onInit();
 
   const creed = '/m/Creed - One Last Breath (Official Video).m4a';
@@ -64,6 +68,8 @@ void main() {
     searched = [];
     embeddedArt = {};
     failAfter = -1;
+    onSearch = null;
+    artError = null;
   });
 
   tearDown(() async {
@@ -152,4 +158,95 @@ void main() {
     await service().fixAll([song(creed)]);
     expect(searched, isEmpty);
   });
+
+  group('review fixes', () {
+    const creed2 = '/m/Creed - My Own Prison.m4a';
+    setUp(() {
+      catalogue['Creed My Own Prison'] = const [
+        InfoMatch(title: 'My Own Prison', artist: 'Creed', artUrl: 'https://art/2.jpg'),
+      ];
+    });
+
+    test('stop then start again never runs two loops at once', () async {
+      final s = service(spacing: const Duration(milliseconds: 40));
+      final first = s.fixAll([song(creed), song(creed2)]);
+      while (searched.isEmpty) {
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+      }
+      s.stop();
+      final second = s.fixAll([song(creed), song(creed2)]);
+      await Future.wait([first, second]);
+      expect(searched, ['Creed One Last Breath', 'Creed My Own Prison']);
+    });
+
+    test('a song fixed by hand during a run is not looked up again', () async {
+      final s = service();
+      onSearch = (term) {
+        if (term == 'Creed One Last Breath') {
+          s.applyMatch(creed2, const InfoMatch(title: 'Mine', artist: 'Creed'));
+        }
+      };
+      await s.fixAll([song(creed), song(creed2)]);
+      expect(searched, ['Creed One Last Breath']);
+      expect(meta().displayTitle(creed2, 'x'), 'Mine');
+    });
+
+    test('a failed artwork download stops the run and marks nothing', () async {
+      artError = const SocketException('down');
+      final s = service();
+      await s.fixAll([song(creed)]);
+      expect(s.message.value, contains('No connection'));
+      expect(s.entry(creed), isNull);
+      expect(s.running.value, isFalse);
+    });
+
+    test('a new cover gets a new file and the old one is deleted', () async {
+      final s = service();
+      await s.fixAll([song(creed)]);
+      final first = meta().artImagePath(creed)!;
+      await s.applyMatch(creed, const InfoMatch(
+          title: 'One Last Breath', artist: 'Creed', artUrl: 'https://art/b.jpg'));
+      final second = meta().artImagePath(creed)!;
+      expect(second, isNot(first));
+      expect(File(first).existsSync(), isFalse);
+      expect(File(second).existsSync(), isTrue);
+    });
+
+    test('undo all keeps skipped songs skipped', () async {
+      final s = service();
+      await s.fixAll([song(stan), song(creed)]);
+      await s.skip(stan);
+      await s.undoAll();
+      expect(s.entry(creed), isNull);
+      expect(s.entry(stan)?['state'], 'skipped');
+    });
+
+    test('an unexpected error still ends the run', () async {
+      final s = AutoInfoService(
+          searcher: (_) async => throw StateError('boom'),
+          spacing: Duration.zero)
+        ..onInit();
+      await expectLater(s.fixAll([song(creed)]), completes);
+      expect(s.running.value, isFalse);
+    });
+
+    test('stopping says where it stopped', () async {
+      final s = service(spacing: const Duration(milliseconds: 40));
+      final run = s.fixAll([song(creed), song(creed2)]);
+      while (searched.isEmpty) {
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+      }
+      s.stop();
+      await run;
+      expect(s.message.value, contains('Stopped'));
+    });
+
+    test('a library with nothing to fix says so', () async {
+      final s = service();
+      await s.fixAll([song(tagged)]);
+      expect(s.message.value, 'Nothing to fix');
+      expect(s.running.value, isFalse);
+    });
+  });
 }
+

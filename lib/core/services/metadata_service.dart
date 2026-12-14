@@ -22,7 +22,7 @@ class MetadataService extends GetxController {
   /// The applied auto-fix for [filePath], if any.
   Map? auto(String filePath) {
     revision.value;
-    final v = _autoBox?.get(safeKey(filePath));
+    final v = _autoBox?.get(_key(filePath));
     return v is Map && v['state'] == 'applied' ? v : null;
   }
 
@@ -83,9 +83,13 @@ class MetadataService extends GetxController {
     await box.deleteAll(legacy);
   }
 
+  /// Hashing a path is cheap but sorting does it thousands of times.
+  final Map<String, String> _keys = {};
+  String _key(String filePath) => _keys.putIfAbsent(filePath, () => safeKey(filePath));
+
   SongMetadata? get(String filePath) {
     revision.value;
-    return _box.get(safeKey(filePath));
+    return _box.get(_key(filePath));
   }
 
   TrackTags? tags(String filePath) {
