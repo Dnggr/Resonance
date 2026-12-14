@@ -8,7 +8,6 @@ import 'package:just_audio/just_audio.dart';
 import 'core/models/playlist_model.dart';
 import 'core/models/song_metadata.dart';
 import 'core/theme/app_theme.dart';
-import 'core/utils/hive_keys.dart';
 import 'core/services/audio_handler.dart';
 import 'core/services/library_service.dart';
 import 'core/services/metadata_service.dart';
@@ -48,10 +47,7 @@ void main() async {
     debugPrint('Metadata key migration failed (non-fatal): $e');
   }
   await Hive.openBox<dynamic>('settings');
-  final waveBox = await Hive.openBox<dynamic>('waveforms');
-  try {
-    await dropLegacyPathKeys(waveBox);
-  } catch (_) {}
+  await Hive.openBox<dynamic>('waveforms');
   await Hive.openBox<dynamic>('plays');
 
   try {

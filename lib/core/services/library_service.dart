@@ -4,7 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:hive/hive.dart';
-import '../utils/hive_keys.dart';
+import 'waveform_cache.dart';
 
 const _channel = MethodChannel('com.resonance/library');
 
@@ -54,8 +54,9 @@ class LibraryService extends GetxService {
 
   bool get _android => !kIsWeb && Platform.isAndroid;
 
-  Box<dynamic>? get _waveBox =>
-      Hive.isBoxOpen('waveforms') ? Hive.box<dynamic>('waveforms') : null;
+  WaveformCache? get waveCache => Hive.isBoxOpen('waveforms')
+      ? WaveformCache(Hive.box<dynamic>('waveforms'))
+      : null;
 
   TrackTags? tags(String path) => _tags[path];
 
@@ -92,16 +93,18 @@ class LibraryService extends GetxService {
   /// 0..100 loudness per bucket; cached on disk.
   Future<List<int>?> waveform(String path, {int buckets = 96}) {
     return _waves.putIfAbsent(path, () async {
-      final key = safeKey('$path|$buckets|${_modified(path)}');
-      final cached = _waveBox?.get(key);
-      if (cached is List) return cached.whereType<int>().toList();
+      final modified = _modified(path);
+      final cached = waveCache?.get(path, buckets, modified);
+      if (cached != null) return cached;
       if (!_android) return null;
       try {
         final raw = await _channel.invokeListMethod<dynamic>(
             'waveform', {'path': path, 'buckets': buckets});
         if (raw == null) return null;
         final peaks = raw.whereType<int>().toList();
-        if (peaks.length == buckets) await _waveBox?.put(key, peaks);
+        if (peaks.length == buckets) {
+          await waveCache?.put(path, buckets, modified, peaks);
+        }
         return peaks;
       } catch (_) {
         return null;
