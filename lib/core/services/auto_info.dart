@@ -81,7 +81,8 @@ class AutoInfoService extends GetxService {
     if (own?.customTitle != null && own?.customArtist != null) return false;
     final tags = meta?.tags(path);
     final raw = tags?.title ?? name;
-    return (tags?.artist ?? '').trim().isEmpty || looksMessy(raw);
+    final artist = tags?.artist?.trim() ?? '';
+    return artist.isEmpty || tagTitleNeedsTidy(raw, artist);
   }
 
   void stop() => running.value = false;

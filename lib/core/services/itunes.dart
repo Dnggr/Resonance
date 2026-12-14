@@ -64,16 +64,21 @@ Future<List<InfoMatch>> searchItunes(String term, {http.Client? client}) async {
   }
 }
 
+double _titleScore(InfoMatch m, TidyName want) =>
+    similarity(want.title, m.title, keepJunkInB: true);
+
 double _score(InfoMatch m, TidyName want) =>
-    similarity(m.title, want.title) +
+    _titleScore(m, want) +
     (want.artist == null ? 0 : similarity(m.artist, want.artist!));
 
 /// Title and artist both clearly agree, safe to apply without asking.
 bool isConfident(InfoMatch m, TidyName want) =>
     want.artist != null &&
-    similarity(m.title, want.title) >= 0.85 &&
+    _titleScore(m, want) >= 0.85 &&
     similarity(m.artist, want.artist!) >= 0.8;
 
+/// The closest result, or null when even the closest title is far off
+/// (so the review list isn't filled with unrelated songs).
 InfoMatch? bestMatch(List<InfoMatch> results, TidyName want) {
   InfoMatch? best;
   var bestScore = -1.0;
@@ -84,5 +89,6 @@ InfoMatch? bestMatch(List<InfoMatch> results, TidyName want) {
       bestScore = s;
     }
   }
+  if (best == null || _titleScore(best, want) < 0.5) return null;
   return best;
 }

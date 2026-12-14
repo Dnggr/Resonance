@@ -34,19 +34,19 @@ class MetadataService extends GetxController {
   final Map<String, TidyName> _tidyCache = {};
   TidyName _tidy(String raw) => _tidyCache.putIfAbsent(raw, () => tidyName(raw));
   final Map<String, bool> _messyCache = {};
-  bool _messy(String raw) => _messyCache.putIfAbsent(raw, () => looksMessy(raw));
+  bool _needsTidy(String title, String artist) => _messyCache.putIfAbsent(
+      '$title\u0000$artist', () => tagTitleNeedsTidy(title, artist));
 
   /// Title tag, or the file name when there's no title tag.
   String _rawName(String filePath) =>
       _clean(tags(filePath)?.title) ?? stripAudioExt(filePath.split('/').last);
 
-  /// Tags we can trust as-is: an artist is set and the title isn't a
-  /// video-style name.
+  /// Tags we can trust as-is: artist and title set, and the title isn't a
+  /// video name copied into the tag (see [tagTitleNeedsTidy]).
   bool _tagsClean(String filePath) {
     final t = tags(filePath);
-    return _clean(t?.artist) != null &&
-        _clean(t?.title) != null &&
-        !_messy(t!.title!);
+    final artist = _clean(t?.artist), title = _clean(t?.title);
+    return artist != null && title != null && !_needsTidy(title, artist);
   }
 
   LibraryService? get _lib =>

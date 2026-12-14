@@ -68,4 +68,20 @@ void main() {
       expect(bestMatch([], want), isNull);
     });
   });
+
+  group('review fixes', () {
+    test('a weak best match is no match at all', () {
+      const want = TidyName('Cotton-Eye Stan');
+      const far = InfoMatch(
+          title: 'Cotton Eye Joe (Gegagedigedagedago) [Funny Indian Remix]',
+          artist: 'Vindaloo Singh');
+      expect(bestMatch([far], want), isNull);
+    });
+    test('a live release of the right song is not auto-applied', () {
+      const want = TidyName('One Last Breath', 'Creed');
+      const live = InfoMatch(title: 'One Last Breath (Live Audio)', artist: 'Creed');
+      expect(isConfident(live, want), isFalse);
+    });
+  });
 }
+
